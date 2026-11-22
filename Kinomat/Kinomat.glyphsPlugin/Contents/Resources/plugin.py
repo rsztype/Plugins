@@ -513,6 +513,30 @@ def _line(txt, ctfont, color, kern=0.0, colourAt=None, base=0):
     return CoreText.CTLineCreateWithAttributedString(astr)
 
 
+def parseWords(text):
+    """
+    Words that take turns (1.12, 22-11-2026: "*pippo*putty*poppy"). The words
+    between asterisks come on one at a time, each for a whole Duration, so
+    every word plays the full animation before the next one comes in. What is
+    typed before the first asterisk stays put ("Superpop is *fun*bold*"), and
+    so does what follows a closing asterisk when it starts with a space or a
+    new line ("*fun*bold* forever"); without that space the last piece is one
+    more word, which is why the closing asterisk can be left out.
+    The text of every turn, or None: fewer than two words, nothing takes turns
+    and the text shows as typed, asterisks and all.
+    """
+    if not text or "*" not in text:
+        return None
+    parts = text.split("*")
+    pre, post = parts.pop(0), ""
+    if parts and (parts[-1] == "" or parts[-1][:1].isspace()):
+        post = parts.pop()
+    words = [w for w in parts if w]
+    if len(words) < 2:
+        return None
+    return [pre + w + post for w in words]
+
+
 def lineStarts(text):
     """Where each line of the text starts in it, the lines split as the frame
     splits them, so a letter is found by its line and its place in it."""
@@ -4380,11 +4404,19 @@ class KINOMAT(object):
             picked = nsColorFromHex(colour)
             if picked is not None:
                 letterColours[index] = cgColorFromNSColor(picked)
+        # Words taking turns: each turn's lines. Cycle reads the box as a list
+        # of glyphs, so it has the asterisks to itself. A turn shows one word,
+        # never the letters the colours were given to: the turns are in Ink.
+        turns = None if self.cycleCheck.on else parseWords(full)
+        words = [t.splitlines() or [" "] for t in turns] if turns else None
         self.cfg = {
             "canvas": (cw - cw % 2, ch - ch % 2),
-            "letterColours": letterColours or None,
-            "starts": lineStarts(full),
-            "lines": (self.w.text.get() or " ").replace("\\n", "\n").splitlines() or [" "],
+            "letterColours": (letterColours or None) if not words else None,
+            "starts": lineStarts(full) if not words else None,
+            "words": words,
+            "turns": len(words) if words else 1,
+            "lines": words[0] if words else
+                     ((self.w.text.get() or " ").replace("\\n", "\n").splitlines() or [" "]),
             "lead": self.clamped(self.w.lead, 110, 40, 300),
             "track": self.clamped(self.w.track, 0, -300, 1000),
             "textTurn": self.clamped(self.w.textTurn, 0, -180, 180),
@@ -4436,6 +4468,10 @@ class KINOMAT(object):
         # Cycle's frames first: how many there are sets how long the cycle runs
         self.cfg["frames"] = self.cycleFrames() if self.cycleCheck.on else None
         self.timeStops()
+        # every word its own Duration: the film runs through all of them
+        if self.cfg["turns"] > 1:
+            self.cfg["wordDuration"] = self.cfg["duration"]
+            self.cfg["duration"] = round(self.cfg["duration"] * self.cfg["turns"], 2)
         # Onion skin: how many ghosts, and how far apart in the cycle — a whole
         # number of the film's frames, so the export draws them on frames it has
         self.cfg["onion"] = (int(self.clamped(self.w.onion, 4, 1, 12))
@@ -4563,6 +4599,17 @@ class KINOMAT(object):
         share = min(1.0, max(0.0, share))
         return a + (b - a) * ease(share)
 
+    def wordPhase(self, phase):
+        """Words taking turns: which word that point of the film shows, and how
+        far into its own turn it is — 0 to 1, as the whole cycle is when there
+        is one text. Play once ends on the last word at 1."""
+        turns = self.cfg.get("turns", 1)
+        if turns <= 1:
+            return 0, phase
+        at = phase * turns
+        k = min(turns - 1, max(0, int(at + 1e-6)))
+        return k, min(1.0, max(0.0, at - k))
+
     def progressAt(self, phase):
         """What a frame is drawn at, for a phase of the cycle.
 
@@ -4570,6 +4617,7 @@ class KINOMAT(object):
         Taking turns, the way through the loop is shared out between them and
         each is eased on its own, so the phase itself goes on and axisValues()
         takes it from there."""
+        phase = self.wordPhase(phase)[1]
         if self.phased():
             return phase
         return phaseToProgress(phase, self.cfg["mode"], self.cfg["ease"])
@@ -4777,7 +4825,7 @@ class KINOMAT(object):
         c = self.cfg
         return (id(self.baseFont), getattr(self, "vfPath", None)) + tuple(
             repr(c.get(name)) for name in (
-                "lines", "frames", "track", "features", "alternate", "random",
+                "lines", "frames", "words", "track", "features", "alternate", "random",
                 "moving", "mode", "ease", "ranges", "stops", "holds", "offsets"))
 
     def measureBlock(self):
@@ -4792,7 +4840,7 @@ class KINOMAT(object):
         # Cycling, the size has to suit every glyph that will pass, not the one
         # showing now: fitted glyph by glyph, a wide W would shrink the frame it
         # arrives in and the whole run would pulse.
-        candidates = self.cfg.get("frames") or [lines]
+        candidates = self.cfg.get("frames") or self.cfg.get("words") or [lines]
         # nine axis positions for one frame, three when a whole font is queued:
         # the measuring is per frame and a full set would be felt on every keypress
         steps = 9 if len(candidates) <= 8 else 3
@@ -4881,6 +4929,17 @@ class KINOMAT(object):
             # one glyph at a time: no letter of the text stands where it was
             # coloured, so the run is all in Ink
             starts = None
+        words = c.get("words")
+        if words:
+            # words taking turns: the word of this moment, and the pieces
+            # delayed inside its own turn, which starts and ends at rest
+            if phase is None:
+                phase = progress
+                progress = self.progressAt(phase)
+            film = phase
+            k, inside = self.wordPhase(phase)
+            lines = words[k]
+            phase = inside
         backdrop, zoom, turn = None, c.get("zoom", 1.0), c.get("turn", 0.0)
         if self.backdrop is not None:
             # a clip filmed on its side carries its own quarter turn: it is
@@ -4903,8 +4962,11 @@ class KINOMAT(object):
         count = c.get("onion") or 0
         if count and phase is not None:
             ghosts = []
+            # with words the ghosts are counted on the whole film: a ghost from
+            # before the turn began is the word before
+            whole = film if words else phase
             for k in range(count, 0, -1):
-                back = phase - k * c.get("onionGap", 0.05)
+                back = whole - k * c.get("onionGap", 0.05)
                 if c["mode"] == "Play once":
                     if back < 0:
                         continue
@@ -4913,6 +4975,9 @@ class KINOMAT(object):
                 ghostLines = lines
                 if frames:
                     ghostLines = self.cycleAt(back)
+                if words:
+                    turn, back = self.wordPhase(back)
+                    ghostLines = words[turn]
                 ghosts.append((back, ghostLines,
                                ONION_ALPHA * (count - k + 1) / float(count)))
         # the frame is drawn at the eased progress, but the pieces are
@@ -5322,7 +5387,11 @@ class KINOMAT(object):
         except Exception:
             pass
         # taking turns, the hint says in what order
-        if self.cfg.get("alternate"):
+        if self.cfg.get("turns", 1) > 1:
+            self.w.axesHint.set("%d words taking turns \u00b7 %s s each \u00b7 cycle %s s" % (
+                self.cfg["turns"], shortNumber(self.cfg.get("wordDuration", 0)),
+                shortNumber(self.cfg["duration"])))
+        elif self.cfg.get("alternate"):
             self.w.axesHint.set("one after another, adding up")
         elif self.cfg.get("random"):
             self.w.axesHint.set("each lane starting somewhere else")
