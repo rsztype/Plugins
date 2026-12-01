@@ -11,11 +11,11 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>History</string>
+	<string>Glyphstory</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.82</string>
+	<string>0.83</string>
 	<key>CFBundleVersion</key>
-	<string>82</string>
+	<string>83</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright, Giuseppe Salerno / RSZ Type, 2026</string>
 	<key>NSPrincipalClass</key>

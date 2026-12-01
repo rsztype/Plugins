@@ -1,6 +1,6 @@
 # encoding: utf-8
 """
-History — Photoshop's History panel, for the glyph you are drawing.
+Glyphstory — Photoshop's History panel, for the glyph you are drawing.
 
 Every change to the layer in front becomes a state with a name ("Move Nodes", "Add Path",
 "Add Corner"…) and a small picture of the glyph as it was. Click a state and the layer goes back
@@ -19,7 +19,7 @@ forward and back, copy a state to the background, clear and purge, and the optio
 states to keep, non-linear history, the first snapshot, merging nudges into one state.
 
 The history is kept for every layer, from the moment Glyphs starts, whether the window is open or
-not, and it is written to disk (~/Library/Application Support/es.resistenza.History, a folder per font,
+not, and it is written to disk (~/Library/Application Support/es.resistenza.Glyphstory, a folder per font,
 a file per layer): reopen the font tomorrow and it is all still there — also after saving it under
 another name or moving it, since a layer missing from its font's folder is looked for in the others.
 "Purge Old Histories" removes the fonts not touched for three months. It keeps the outlines, the
@@ -423,7 +423,7 @@ class RSZHistoryListView(NSView):
 		try:
 			self.rszOwner.drawList(self.bounds())
 		except Exception:
-			print("History — draw:\n%s" % traceback.format_exc())
+			print("Glyphstory — draw:\n%s" % traceback.format_exc())
 
 	def updateTrackingAreas(self):
 		objc.super(RSZHistoryListView, self).updateTrackingAreas()
@@ -437,7 +437,7 @@ class RSZHistoryListView(NSView):
 			p = self.convertPoint_fromView_(event.locationInWindow(), None)
 			self.rszOwner.hoverAt(p)
 		except Exception:
-			print("History — hover:\n%s" % traceback.format_exc())
+			print("Glyphstory — hover:\n%s" % traceback.format_exc())
 
 	def mouseExited_(self, event):
 		try:
@@ -451,21 +451,21 @@ class RSZHistoryListView(NSView):
 			p = self.convertPoint_fromView_(event.locationInWindow(), None)
 			self.rszOwner.listClicked(p, event.clickCount())
 		except Exception:
-			print("History — click:\n%s" % traceback.format_exc())
+			print("Glyphstory — click:\n%s" % traceback.format_exc())
 
 	def keyDown_(self, event):
 		try:
 			if not self.rszOwner.keyPressed(event.keyCode()):
 				objc.super(RSZHistoryListView, self).keyDown_(event)
 		except Exception:
-			print("History — key:\n%s" % traceback.format_exc())
+			print("Glyphstory — key:\n%s" % traceback.format_exc())
 
 	def menuForEvent_(self, event):
 		try:
 			p = self.convertPoint_fromView_(event.locationInWindow(), None)
 			return self.rszOwner.rowMenu(p)
 		except Exception:
-			print("History — menu:\n%s" % traceback.format_exc())
+			print("Glyphstory — menu:\n%s" % traceback.format_exc())
 			return None
 
 
@@ -481,14 +481,14 @@ class RSZHistoryBarView(NSView):
 		try:
 			self.rszOwner.drawBar(self, self.bounds(), self.rszHeader)
 		except Exception:
-			print("History — bar:\n%s" % traceback.format_exc())
+			print("Glyphstory — bar:\n%s" % traceback.format_exc())
 
 	def mouseDown_(self, event):
 		try:
 			p = self.convertPoint_fromView_(event.locationInWindow(), None)
 			self.rszOwner.barClicked(self, p, self.bounds(), self.rszHeader)
 		except Exception:
-			print("History — bar click:\n%s" % traceback.format_exc())
+			print("Glyphstory — bar click:\n%s" % traceback.format_exc())
 
 
 class RSZHistoryMenuTarget(NSObject):
@@ -498,7 +498,7 @@ class RSZHistoryMenuTarget(NSObject):
 		try:
 			self.rszOwner.menuAction(sender.representedObject())
 		except Exception:
-			print("History — menu action:\n%s" % traceback.format_exc())
+			print("Glyphstory — menu action:\n%s" % traceback.format_exc())
 
 
 # ----------------------------------------------------------------------
@@ -513,7 +513,7 @@ class HistoryWindow(object):
 		self.layer = None
 		self.h = None
 		self.hover = None           # ("state" | "snap", index)
-		w = vanilla.FloatingWindow((250, 470), "History %s" % VERSION, minSize=(210, 240),
+		w = vanilla.FloatingWindow((250, 470), "Glyphstory %s" % VERSION, minSize=(210, 240),
 			autosaveName="com.rsztype.History.window")
 		w.header = vanilla.Group((0, 0, -0, HEADER_H))
 		self.list = RSZHistoryListView.alloc().initWithFrame_(NSMakeRect(0, 0, 250, 400))
@@ -660,7 +660,7 @@ class HistoryWindow(object):
 		NSBezierPath.fillRect_(NSMakeRect(0, bounds.size.height - 1 if header else 0, bounds.size.width, 1))
 		if header:
 			if self.layer is None:
-				title = "History"
+				title = "Glyphstory"
 			else:
 				title = "%s  ·  %s" % (self.layer.parent.name, self.layer.name)
 			drawText(title, 10, 6, 11, pal["text"], bold=True)
@@ -795,14 +795,14 @@ class HistoryWindow(object):
 		self._item(opts, "Allow Non-Linear History", ["option", "nonLinear", not o.nonLinear], state=o.nonLinear)
 		self._item(opts, "Merge Consecutive Moves", ["option", "mergeMoves", not o.mergeMoves], state=o.mergeMoves)
 		self._item(opts, "Show State on Hover", ["option", "ghost", not o.ghost], state=o.ghost)
-		top = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("History Options", None, "")
+		top = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Glyphstory Options", None, "")
 		top.setSubmenu_(opts)
 		menu.addItem_(top)
 		menu.addItem_(NSMenuItem.separatorItem())
 		self._item(menu, "Purge History of This Font…", ["purge"], enabled=self.font is not None)
 		self._item(menu, "Purge Old Histories…", ["purgeOld"])
 		self._item(menu, "Purge All Histories…", ["purgeAll"])
-		self._item(menu, "History %s" % VERSION, ["none"], enabled=False)
+		self._item(menu, "Glyphstory %s" % VERSION, ["none"], enabled=False)
 		return menu
 
 	def rowMenu(self, p):
@@ -1000,13 +1000,13 @@ class HistoryWindow(object):
 				try:
 					layer.hints = model.buildHints(data, layer, GSHint, NSPoint)
 				except Exception:
-					print("History — hints:\n%s" % traceback.format_exc())
+					print("Glyphstory — hints:\n%s" % traceback.format_exc())
 				if "x" in data:
 					# recorded by History 0.4 or later: guides, metrics keys and background too
 					try:
 						layer.guides = model.buildGuides(data, GSGuide, NSPoint)
 					except Exception:
-						print("History — guides:\n%s" % traceback.format_exc())
+						print("Glyphstory — guides:\n%s" % traceback.format_exc())
 					for attr, value in zip(("leftMetricsKey", "rightMetricsKey", "widthMetricsKey"), data.get("k") or [None] * 3):
 						try:
 							if getattr(layer, attr, None) != value:
@@ -1016,7 +1016,7 @@ class HistoryWindow(object):
 					try:
 						layer.background.shapes = model.buildShapes(data, GSPath, GSNode, GSComponent, NSPoint, key="b")
 					except Exception:
-						print("History — background:\n%s" % traceback.format_exc())
+						print("Glyphstory — background:\n%s" % traceback.format_exc())
 			finally:
 				glyph.endUndo()
 		finally:
@@ -1055,7 +1055,7 @@ class HistoryWindow(object):
 		self.plugin.interfaceUpdated(None)
 		if not moved:
 			try:
-				Glyphs.showNotification("History", "No selected node differs from “%s”, or its path has another number of nodes." % item["n"])
+				Glyphs.showNotification("Glyphstory", "No selected node differs from “%s”, or its path has another number of nodes." % item["n"])
 			except Exception:
 				pass
 
@@ -1092,7 +1092,7 @@ class HistoryWindow(object):
 		finally:
 			self.plugin.busy = False
 		try:
-			Glyphs.showNotification("History", "New layer “%s” in /%s." % (name, glyph.name))
+			Glyphs.showNotification("Glyphstory", "New layer “%s” in /%s." % (name, glyph.name))
 		except Exception:
 			pass
 
@@ -1134,14 +1134,14 @@ class HistoryPlugin(GeneralPlugin):
 
 	@objc.python_method
 	def settings(self):
-		self.name = "\U0001F558 History"
+		self.name = "\U0001F558 Glyphstory"
 
 	@objc.python_method
 	def start(self):
 		try:
 			model.migrate()           # the histories of 0.81 and earlier, out of Glyphs' own folder
 		except Exception:
-			print("History — move:\n%s" % traceback.format_exc())
+			print("Glyphstory — move:\n%s" % traceback.format_exc())
 		self.window = None
 		self.busy = False
 		self.histories = {}          # font key -> model.FontHistory
@@ -1154,7 +1154,7 @@ class HistoryPlugin(GeneralPlugin):
 			item.setTarget_(self)
 			Glyphs.menu[WINDOW_MENU].append(item)
 		except Exception:
-			print("History — menu:\n%s" % traceback.format_exc())
+			print("Glyphstory — menu:\n%s" % traceback.format_exc())
 		try:
 			# recording starts with Glyphs, window or not, as in Photoshop
 			Glyphs.addCallback(self.interfaceUpdated, UPDATEINTERFACE)
@@ -1169,7 +1169,7 @@ class HistoryPlugin(GeneralPlugin):
 			center.addObserver_selector_name_object_(self, "historyUndid:", "NSUndoManagerDidUndoChangeNotification", None)
 			center.addObserver_selector_name_object_(self, "historyUndid:", "NSUndoManagerDidRedoChangeNotification", None)
 		except Exception:
-			print("History — callback:\n%s" % traceback.format_exc())
+			print("Glyphstory — callback:\n%s" % traceback.format_exc())
 
 	def openWindow_(self, sender):
 		try:
@@ -1179,7 +1179,7 @@ class HistoryPlugin(GeneralPlugin):
 				self.window.w.makeKey()
 			self.interfaceUpdated(None, force=True)
 		except Exception:
-			print("History:\n%s" % traceback.format_exc())
+			print("Glyphstory:\n%s" % traceback.format_exc())
 
 	@objc.python_method
 	def activeLayer(self):
@@ -1261,7 +1261,7 @@ class HistoryPlugin(GeneralPlugin):
 			if w is not None and (changed or force or w.layer is not layer or w.h is not h):
 				w.show(font, layer, h)
 		except Exception:
-			print("History — update:\n%s" % traceback.format_exc())
+			print("Glyphstory — update:\n%s" % traceback.format_exc())
 
 	@objc.python_method
 	def afterMouse(self):
@@ -1313,7 +1313,7 @@ class HistoryPlugin(GeneralPlugin):
 				p.setLineWidth_(1.5 / (scale or 1.0))
 				p.stroke()
 		except Exception:
-			print("History — ghost:\n%s" % traceback.format_exc())
+			print("Glyphstory — ghost:\n%s" % traceback.format_exc())
 
 	@objc.python_method
 	def redraw(self):
@@ -1347,7 +1347,7 @@ class HistoryPlugin(GeneralPlugin):
 			try:
 				fh.save()
 			except Exception:
-				print("History — save:\n%s" % traceback.format_exc())
+				print("Glyphstory — save:\n%s" % traceback.format_exc())
 
 	@objc.python_method
 	def purgeAll(self):

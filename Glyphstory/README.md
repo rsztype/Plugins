@@ -1,0 +1,37 @@
+# 🕘 Glyphstory
+
+**Version 0.83** — for Glyphs 4, macOS 10.15 or later.
+
+By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
+
+**Glyphstory** (formerly *History*) is a plugin for the [Glyphs font editor](https://glyphsapp.com/): Photoshop's History panel, for the glyph you are drawing. Every change to the layer in front becomes a state with a name — *Move Nodes*, *Add Path*, *Delete Corner* — and a small picture of the glyph as it was.
+
+<img src="Glyphstory.png" alt="The Glyphstory panel in Glyphs for the glyph a: a list of states with small pictures — Open, Nudge, Nudge, Delete Corner, Move Anchor, Move Nodes — and Purge All, new layer, snapshot and delete buttons at the bottom." title="Glyphstory screenshot" width="305">
+
+### Installation
+
+1. Unzip the download and double-click `Glyphstory.glyphsPlugin` — Glyphs will offer to install it. (Alternatively, drop it into `~/Library/Application Support/Glyphs 4/Plugins/`.)
+2. Restart Glyphs.app.
+3. Open the panel from *Window ▸ Glyphstory*.
+
+### Usage Instructions
+
+- **Go back:** click a state and the layer returns to it. The states after it turn grey and stay until you do something new, as in Photoshop. Glyphs' own Undo and Redo move along the same list.
+- **See an old outline:** hover a state and its outline shows in orange behind the glyph; click the eye column to keep it there while you draw.
+- **History Brush:** right-click a state, *Restore Selected Nodes*, and only the selected nodes go back to where they were.
+- **Snapshots:** the first one is the layer as Glyphstory first saw it; the camera button adds one. The first button makes a new layer from the state, the trash can deletes.
+- **More** in the ☰ menu: step forward and back, copy a state to the background, clear and purge, and the options — how many states to keep, non-linear history, merging nudges into one state.
+
+### Kept on disk
+
+The history is kept for every layer from the moment Glyphs starts, whether the panel is open or not, and written to `~/Library/Application Support/es.resistenza.Glyphstory` — a folder per font, a file per layer, not inside the .glyphs file. (Older versions kept it in `es.resistenza.History` or `Glyphs 4/History`; it is moved over at the first launch.) Reopen the font tomorrow and it is all still there, also after saving it under another name or moving it. *Purge Old Histories* removes the fonts not touched for three months. It keeps outlines, components, anchors, corner/cap/segment/brush components, hints and the width.
+
+### Requirements
+
+Glyphs 4, running on macOS 10.15 or later. The bundle is universal, so it runs natively on both Apple Silicon and Intel.
+
+### License
+
+Copyright 2026 Giuseppe Salerno / Resistenza Type [rsztype.com](https://rsztype.com).
+
+You may use, modify, and distribute this plugin freely. It is provided as-is, without warranty of any kind.

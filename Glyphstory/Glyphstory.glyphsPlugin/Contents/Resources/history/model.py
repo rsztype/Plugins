@@ -839,23 +839,20 @@ class LayerHistory(object):
 # ----------------------------------------------------------------------
 # the files on disk: a folder per font, a file per layer
 # ----------------------------------------------------------------------
-# Since 0.82 History keeps its files in a folder of its own, not inside Glyphs' (the issue Florian
-# Pircher opened on rsztype/Plugins). The old folder is moved there once, by migrate().
-FOLDER = "~/Library/Application Support/es.resistenza.History"
-OLD_FOLDER = "~/Library/Application Support/Glyphs 4/History"
+# Since 0.82 the files live in a folder of their own, not inside Glyphs' (the issue Florian Pircher
+# opened on rsztype/Plugins); 0.83 renamed the plugin Glyphstory, and the folder with it. The older
+# folders are moved there once, by migrate().
+FOLDER = "~/Library/Application Support/es.resistenza.Glyphstory"
+OLD_FOLDERS = ("~/Library/Application Support/es.resistenza.History",
+	"~/Library/Application Support/Glyphs 4/History")
 
 
 def folder():
 	return os.path.expanduser(FOLDER)
 
 
-def migrate(new=None, old=None):
-	"""Moves the histories kept by History 0.81 and earlier into the new folder: the whole folder
-	when there is no new one yet, otherwise each font's folder the new one does not have. The old
-	folder goes when it is left empty. Returns how many fonts' folders moved."""
+def _move(new, old):
 	import shutil
-	new = new or folder()
-	old = old or os.path.expanduser(OLD_FOLDER)
 	if not os.path.isdir(old):
 		return 0
 	moved = 0
@@ -877,6 +874,15 @@ def migrate(new=None, old=None):
 	except (IOError, OSError):
 		pass
 	return moved
+
+
+def migrate(new=None, old=None):
+	"""Moves the histories kept by earlier versions into the folder of now: the whole folder when
+	there is no new one yet, otherwise each font's folder the new one does not have. An old folder
+	goes when it is left empty. Returns how many fonts' folders moved."""
+	new = new or folder()
+	olds = [old] if old else [os.path.expanduser(o) for o in OLD_FOLDERS]
+	return sum(_move(new, o) for o in olds)
 
 
 def fontKey(font):
