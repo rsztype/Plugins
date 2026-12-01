@@ -839,8 +839,44 @@ class LayerHistory(object):
 # ----------------------------------------------------------------------
 # the files on disk: a folder per font, a file per layer
 # ----------------------------------------------------------------------
+# Since 0.82 History keeps its files in a folder of its own, not inside Glyphs' (the issue Florian
+# Pircher opened on rsztype/Plugins). The old folder is moved there once, by migrate().
+FOLDER = "~/Library/Application Support/es.resistenza.History"
+OLD_FOLDER = "~/Library/Application Support/Glyphs 4/History"
+
+
 def folder():
-	return os.path.expanduser("~/Library/Application Support/Glyphs 4/History")
+	return os.path.expanduser(FOLDER)
+
+
+def migrate(new=None, old=None):
+	"""Moves the histories kept by History 0.81 and earlier into the new folder: the whole folder
+	when there is no new one yet, otherwise each font's folder the new one does not have. The old
+	folder goes when it is left empty. Returns how many fonts' folders moved."""
+	import shutil
+	new = new or folder()
+	old = old or os.path.expanduser(OLD_FOLDER)
+	if not os.path.isdir(old):
+		return 0
+	moved = 0
+	try:
+		if not os.path.exists(new):
+			parent = os.path.dirname(new)
+			if not os.path.isdir(parent):
+				os.makedirs(parent)
+			moved = len([n for n in os.listdir(old) if os.path.isdir(os.path.join(old, n))])
+			shutil.move(old, new)
+			return moved
+		for n in os.listdir(old):
+			src, dst = os.path.join(old, n), os.path.join(new, n)
+			if not os.path.exists(dst):
+				shutil.move(src, dst)
+				moved += os.path.isdir(dst)
+		if not [n for n in os.listdir(old) if not n.startswith(".")]:
+			shutil.rmtree(old, ignore_errors=True)
+	except (IOError, OSError):
+		pass
+	return moved
 
 
 def fontKey(font):

@@ -1,6 +1,6 @@
 # 🕘 History
 
-**Version 0.81** — for Glyphs 4, macOS 10.15 or later.
+**Version 0.82** — for Glyphs 4, macOS 10.15 or later.
 
 By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
@@ -24,7 +24,7 @@ This is a plugin for the [Glyphs font editor](https://glyphsapp.com/): Photoshop
 
 ### Kept on disk
 
-The history is kept for every layer from the moment Glyphs starts, whether the panel is open or not, and written to `~/Library/Application Support/Glyphs 4/History` — a folder per font, a file per layer. Reopen the font tomorrow and it is all still there, also after saving it under another name or moving it. *Purge Old Histories* removes the fonts not touched for three months. It keeps outlines, components, anchors, corner/cap/segment/brush components, hints and the width.
+The history is kept for every layer from the moment Glyphs starts, whether the panel is open or not, and written to `~/Library/Application Support/es.resistenza.History` — a folder per font, a file per layer, not inside the .glyphs file. (Up to 0.81 it was kept in `Glyphs 4/History`; 0.82 moves it over at the first launch.) Reopen the font tomorrow and it is all still there, also after saving it under another name or moving it. *Purge Old Histories* removes the fonts not touched for three months. It keeps outlines, components, anchors, corner/cap/segment/brush components, hints and the width.
 
 ### Requirements
 

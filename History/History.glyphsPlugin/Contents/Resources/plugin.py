@@ -19,7 +19,7 @@ forward and back, copy a state to the background, clear and purge, and the optio
 states to keep, non-linear history, the first snapshot, merging nudges into one state.
 
 The history is kept for every layer, from the moment Glyphs starts, whether the window is open or
-not, and it is written to disk (~/Library/Application Support/Glyphs 4/History, a folder per font,
+not, and it is written to disk (~/Library/Application Support/es.resistenza.History, a folder per font,
 a file per layer): reopen the font tomorrow and it is all still there — also after saving it under
 another name or moving it, since a layer missing from its font's folder is looked for in the others.
 "Purge Old Histories" removes the fonts not touched for three months. It keeps the outlines, the
@@ -1138,6 +1138,10 @@ class HistoryPlugin(GeneralPlugin):
 
 	@objc.python_method
 	def start(self):
+		try:
+			model.migrate()           # the histories of 0.81 and earlier, out of Glyphs' own folder
+		except Exception:
+			print("History — move:\n%s" % traceback.format_exc())
 		self.window = None
 		self.busy = False
 		self.histories = {}          # font key -> model.FontHistory
