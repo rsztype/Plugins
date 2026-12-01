@@ -54,7 +54,17 @@ if HERE not in sys.path:
 
 from history import model  # noqa: E402
 
-VERSION = "0.81"
+def _version():
+	"""The version in the bundle's Info.plist: one number to change, not two (0.83 showed 0.81)."""
+	try:
+		import plistlib
+		with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Info.plist"), "rb") as f:
+			return str(plistlib.load(f)["CFBundleShortVersionString"])
+	except Exception:
+		return "?"
+
+
+VERSION = _version()
 KEY = "com.rsztype.History."
 
 HEADER_H = 26.0
