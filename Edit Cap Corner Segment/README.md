@@ -1,4 +1,4 @@
-# ✎ Edit Cap Corner Segment
+# ⌟⌞ Edit Cap Corner Segment
 
 **Version 0.14** — for Glyphs 3 and 4, macOS 10.15 or later.
 
