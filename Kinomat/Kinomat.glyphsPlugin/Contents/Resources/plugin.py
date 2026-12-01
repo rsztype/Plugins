@@ -130,6 +130,7 @@ UNITS = ["Whole", "Words", "Letters"]
 VERIFY_URL = "https://resistenza.es/tools/verify.php?key=%s"
 BUY_URL = "https://buy.stripe.com/5kQ5kD5SX38m19New9eQM05"
 TOOLS_URL = "https://resistenza.es/tools"
+MANUAL_URL = "https://resistenza.es/glyphs/kinomat.html"
 
 
 def bundleVersion():
@@ -353,6 +354,9 @@ def fontAxes(baseFont):
 # move: the size, as a share of the size that is set, and the tracking, on top
 # of the tracking that is set. Keyed by name rather than by number, so neither
 # can ever be taken for an axis on its way to CoreText.
+# the Size field's ceiling, in pixels of the canvas: Fit reaches past 2000
+# on a short word, and a typed 3000 or 6000 used to come out as 2000 (1.14)
+MAX_TYPE_SIZE = 20000
 SIZE_LANE = "size"
 TRACK_LANE = "track"
 
@@ -381,6 +385,7 @@ def shortTrouble(trouble):
     marker = "not compatible:"
     if marker in text:
         names = text.split(marker, 1)[1].split("Can\u2019t")[0].split("Can't")[0]
+        names = names.split("Probably the TrueType")[0]
         names = [n.strip() for n in names.replace(".", " ").split(",") if n.strip()]
         shown = ", ".join(names[:4]) + (" +%d" % (len(names) - 4) if len(names) > 4 else "")
         return "not compatible: " + shown
@@ -2212,6 +2217,22 @@ def shapeOf(layer):
         return None
 
 
+NOT_COMPATIBLE = (r"not compatible:\s*(.*?)\s*"
+                  r"(?:Can.t convert|Probably the TrueType|$)")
+
+
+def incompatibleNames(error):
+    """The glyphs an export error calls not compatible, or none. Glyphs 4.2
+    ends the list with "Probably the TrueType conversion failed" where older
+    builds said "Can't convert": reading only the older ending, Ordine Stencil
+    (euro) gave up on the whole variable font (1.14)."""
+    import re
+    found = re.search(NOT_COMPATIBLE, error or "", re.S)
+    if not found:
+        return []
+    return [n.strip() for n in found.group(1).split(",") if n.strip()]
+
+
 def foreignMasters(font, setting, error):
     """
     The masters of the variable setting drawn another way from the rest — the
@@ -2226,11 +2247,9 @@ def foreignMasters(font, setting, error):
     most of them is the odd one. With three masters or fewer there is no
     telling which side is odd, and nothing is left out.
     """
-    import re
-    found = re.search(r"not compatible:\s*(.*?)\s*Can.t convert", error or "", re.S)
-    if not found:
+    names = incompatibleNames(error)
+    if not names:
         return []
-    names = [n.strip() for n in found.group(1).split(",") if n.strip()]
     instance = variableInstance(font, setting)
     disabled, origin = set(), None
     if instance is not None:
@@ -2291,6 +2310,39 @@ def _generateOnce(font, folder, master, keep, setting, disable):
     return _generate(font, folder, master, keep, setting, disable or None)
 
 
+# glyphs an export has called not compatible, kept from one export to the
+# next so the part of the font leaves them out from the start (1.14)
+KNOWN_INCOMPATIBLE = set()
+UNKNOWN_GLYPH = r"Unknown glyph [\u201c\"']([^\u201d\"']+)[\u201d\"']"
+
+
+def partOfFont(font, folder, master, names, setting, generate):
+    """
+    The part of the font, as (path, error, names): when the features name a
+    glyph the part left out (Ordine Stencil: rlig and the dollar), that glyph
+    goes in; when a glyph is not compatible, it stays out. Each failed attempt
+    used to send the whole font out instead — twelve masters, seconds with
+    Glyphs standing still, every time the document changed (1.14).
+    """
+    import re
+    names = set(names) - KNOWN_INCOMPATIBLE
+    have = set(g.name for g in font.glyphs)
+    path, error = None, None
+    for attempt in range(4):
+        path, error = generate(font, folder, master, frozenset(names), setting)
+        if path:
+            break
+        wanted = set(re.findall(UNKNOWN_GLYPH, error or "")) & have
+        bad = set(incompatibleNames(error)) & names
+        if not (wanted - names) and not bad:
+            break
+        KNOWN_INCOMPATIBLE.update(bad)
+        LEFT_OUT[:] = sorted(set(LEFT_OUT) | bad)
+        names = (names | wanted) - KNOWN_INCOMPATIBLE
+        clearFolder(folder)
+    return path, error, frozenset(names)
+
+
 def exportFont(font, master=None, needed=None, setting=None):
     """
     Export the font to a temporary folder, as (path, kept): the variable font,
@@ -2325,7 +2377,9 @@ def exportFont(font, master=None, needed=None, setting=None):
 
     path, error, kept = None, None, None
     if needed is not None:
-        path, error = _generate(font, folder, master, needed[0], setting)
+        path, error, names = partOfFont(font, folder, master, needed[0],
+                                        setting, _generate)
+        needed = (names,) + tuple(needed[1:])
         if path and not covers(path, needed[1]):
             path, error = None, "Characters it was asked for are not in it."
         if path:
@@ -2344,11 +2398,10 @@ def exportFont(font, master=None, needed=None, setting=None):
         import re
         left = set()
         for attempt in range(8):
-            found = re.search(r"not compatible:\s*(.*?)\s*Can.t convert",
-                              error or "", re.S)
-            if not found:
+            found = incompatibleNames(error)
+            if not found or set(found) <= left:
                 break
-            left |= set(n.strip() for n in found.group(1).split(",") if n.strip())
+            left |= set(found)
             names = frozenset(g.name for g in font.glyphs if g.name not in left)
             clearFolder(folder)
             path, error = _generateOnce(font, folder, master, names, setting, off)
@@ -3558,7 +3611,7 @@ class KINOMAT(object):
         y += 92
 
         self.rowLabel("lbSize", y, "Size")
-        self.field("size", FIELD_X, y, 66, "200")
+        self.field("size", FIELD_X, y, 66, "200", callback=self.sizeTyped)
         self.fitCheck = self.check("fitBox", FIELD_X + 74, y, 100, "Fit width",
                                    True, self.settingsChanged)
         y += FIELD_H + 8
@@ -4093,6 +4146,13 @@ class KINOMAT(object):
             "and nowhere else.")
         self.paintCodec()
 
+        # 26-11 "metti un bottone con un ? che link al manuale", at last "nella
+        # barra sotto nell'angolo estremo a destra in basso"
+        self.pill("helpManual", laneR - 22, exportY + 13, 22, 22, "?",
+                  self.openManual, fill=SURF_FIELD, border=LINE_FIELD,
+                  colour=INK_BUTTON, weight=NSFontWeightMedium)
+        self.w.helpManual.getNSButton().setToolTip_("Kinomat manual \u2197")
+        laneR -= 32                   # the status and the progress keep clear of it
         self.caption("status", laneR - 340, exportY + 15, 340, "",
                      INK_STATUS, 11, align=NSTextAlignmentRight, height=14)
         self.zone("progressTrack", (laneR - PROGRESS_W, exportY + 33,
@@ -4886,12 +4946,12 @@ class KINOMAT(object):
         overshoot, which goes in the margin as it did when only the caps were
         counted: an O or a 5 comes out the size it always had."""
         if not self.fitCheck.on:
-            return self.clamped(self.w.size, 200, 8, 2000)
+            return self.clamped(self.w.size, 200, 8, MAX_TYPE_SIZE)
         block = block or self.measureBlock()
         canvasW, canvasH = self.cfg["canvas"]
         widest, lines = block["widest"], block["lines"]
         if widest <= 0:
-            return self.clamped(self.w.size, 200, 8, 2000)
+            return self.clamped(self.w.size, 200, 8, MAX_TYPE_SIZE)
         byWidth = (canvasW * 0.90) / (widest / 1000.0)
         spill = block["capH"] * OVERSHOOT
         blockPerEm = (max(block["capH"], block["top"] - spill) +
@@ -5365,6 +5425,27 @@ class KINOMAT(object):
         getattr(self.w, "axTo%d" % i).set("%g" % round(slider.hi, 2))
         self.settingsChanged()
 
+    def sizeTyped(self, sender=None):
+        """A size typed in the field: it is the size now, so Fit lets go."""
+        if self.fitCheck.on:
+            self.fitCheck.on = False
+            self.fitCheck.setNeedsDisplay_(True)
+        self.settingsChanged()
+
+    def showFittedSize(self):
+        """The fitted size in the Size field, unless it is being typed in."""
+        try:
+            editing = (self.w.size.getNSTextField().currentEditor()
+                       is not None)
+        except Exception:
+            editing = False
+        if editing:
+            return
+        try:
+            self.w.size.set("%d" % round(self.cfg["size"]))
+        except Exception:
+            pass
+
     def syncSliders(self):
         for i, (a, b) in enumerate(self.cfg["raw"]):
             slider = self.sliders[i]
@@ -5372,8 +5453,11 @@ class KINOMAT(object):
             slider.animating = self.animate[i]
             slider.setNeedsDisplay_(True)
             getattr(self.w, "axTo%d" % i).enable(self.animate[i])
-        # while Fit is on the size is measured, not typed
-        self.w.size.enable(not self.fitCheck.on)
+        # while Fit is on the field shows the size it measured; typing a
+        # size of your own turns Fit off (1.14 — the field used to go grey
+        # and keep an old number, so Size seemed not to work)
+        if self.fitCheck.on:
+            self.showFittedSize()
         # and while Real time follows a video, the film's time is the clip's
         following = self.following()
         self.w.duration.enable(not following)
@@ -5753,6 +5837,10 @@ class KINOMAT(object):
     def openSite(self, sender=None):
         """The tools page, for reading rather than buying."""
         self.openPage(TOOLS_URL)
+
+    def openManual(self, sender=None):
+        """The "?" by PROJECT: the manual on the web."""
+        self.openPage(MANUAL_URL)
 
     def openPage(self, url):
         try:
@@ -6477,6 +6565,10 @@ class KINOMAT(object):
             "random": bool(self.randomCheck.on),
             "instances": bool(self.instancesCheck.on),
             "offsets": [round(float(v), 4) for v in self.offsets],
+            # 1.14 "deve salvare tutte le impostazioni": which variable export
+            # is filmed, and the codec of the MP4
+            "setting": self.settingNameNow(),
+            "codec": "HEVC" if self.wantHEVC else "H.264",
             "colorize": {"on": bool(self.tintOn),
                          "dark": hexFromNSColor(self.w.tintDark.get()).upper(),
                          "light": hexFromNSColor(self.w.tintLight.get()).upper()},
@@ -6719,6 +6811,43 @@ class KINOMAT(object):
                 why = "%s is not a Kinomat project." % name
             Message("Kinomat", why)
             return
+        wanted = self.settingIndexFor(data.get("setting"))
+        if wanted is not None and wanted != self.setting:
+            # another variable export: its lanes are built first, on the next
+            # turn of the run loop, as a pick in the Export popup is
+            self.cancelSwitch()
+            self.switchTimer = NSTimer.scheduledTimerWithTimeInterval_repeats_block_(
+                0.0, False,
+                lambda timer: self.openInSetting(wanted, data, name))
+            return
+        self.finishOpen(data, name)
+
+    def settingNameNow(self):
+        """The name of the variable export being filmed, or None."""
+        try:
+            names = settingLabels(self.font, plain=True)
+            if self.setting is not None and self.setting < len(names):
+                return str(names[self.setting])
+        except Exception:
+            pass
+        return None
+
+    def settingIndexFor(self, name):
+        """Where the setting a project names stands in this document."""
+        if not isinstance(name, str) or not name:
+            return None
+        try:
+            names = [str(n) for n in settingLabels(self.font, plain=True)]
+        except Exception:
+            return None
+        return names.index(name) if name in names else None
+
+    def openInSetting(self, wanted, data, name):
+        self.switchTimer = None
+        self.switchSetting(wanted)
+        self.finishOpen(data, name)
+
+    def finishOpen(self, data, name):
         missing = self.applyProject(data)
         self.projectName = os.path.splitext(name)[0]
         note = "Opened · %s" % name
@@ -6853,6 +6982,9 @@ class KINOMAT(object):
             self.offsets = [float(v) % 1.0 for v in data["offsets"]]
         tick("random", self.randomCheck)
         tick("instances", self.instancesCheck)
+        if data.get("codec") in ("H.264", "HEVC"):
+            self.wantHEVC = data["codec"] == "HEVC"
+            self.paintCodec()
         if isinstance(data.get("realTime"), bool):
             self.realTime = data["realTime"]
             self.realTimeBox.on = self.realTime
