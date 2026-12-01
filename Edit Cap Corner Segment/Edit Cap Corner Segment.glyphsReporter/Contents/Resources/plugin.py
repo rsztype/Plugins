@@ -59,7 +59,7 @@ class EditCorners(ReporterPlugin):
 
 	@objc.python_method
 	def settings(self):
-		self.menuName = "Edit Cap Corner Segment"
+		self.menuName = "⌟⌞ Edit Cap Corner Segment"
 
 	@objc.python_method
 	def conditionalContextMenus(self):
@@ -73,7 +73,7 @@ class EditCorners(ReporterPlugin):
 			"Segment": self.editSegment_}
 		for label, kind in KINDS:
 			if names(layer, kind):
-				items.append({"name": "Edit " + label, "action": actions[label]})
+				items.append({"name": "⌟⌞ Edit " + label, "action": actions[label]})
 		return items
 
 	@objc.python_method

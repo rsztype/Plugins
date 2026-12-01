@@ -1,6 +1,6 @@
 # ⌟⌞ Edit Cap Corner Segment
 
-**Version 0.14** — for Glyphs 3 and 4, macOS 10.15 or later.
+**Version 0.15** — for Glyphs 3 and 4, macOS 10.15 or later.
 
 By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
