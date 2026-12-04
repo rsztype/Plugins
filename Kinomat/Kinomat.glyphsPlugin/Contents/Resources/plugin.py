@@ -107,7 +107,9 @@ LINEAR = EASE_NAMES.index("Linear")
 MODES = ["Ping-pong", "Restart", "Play once", "Shuffle"]
 # Shuffle (1.15): each piece jumps on its own to a random point of the lanes,
 # so many times a second, eased from one to the next; the draw after the last
-# is the first again, so the loop has no seam
+# is the first again, so the loop has no seam. Pro since 1.16: the menu says
+# so, and choosing it without a key asks for one
+SHUFFLE = "Shuffle"
 SHUFFLE_RATE = 1.5           # changes a second, when the field is empty
 SHUFFLE_MAX_RATE = 12.0
 ALIGNMENTS = ["Left", "Center", "Right"]
@@ -4022,7 +4024,8 @@ class KINOMAT(object):
         y += POPUP_H + 4
 
         self.rowLabel("lbLoop", y - 1, "Loop")
-        self.popup("mode", FIELD_X, y, FIELD_W, MODES)
+        self.popup("mode", FIELD_X, y, FIELD_W, MODES, callback=self.chooseLoop)
+        self.loopIndex = 0          # the loop to go back to when Shuffle is refused
         # Shuffle's own, beside the menu: changes a second, and a new draw
         # the menu is only narrowed, never moved: its own frame, as AppKit
         # has it, is kept to come back to
@@ -5611,6 +5614,46 @@ class KINOMAT(object):
         self.shuffleSeed = random.randint(1, 999999)
         self.settingsChanged()
 
+    def loopAllowed(self, index):
+        """Shuffle is Pro; the other loops are open to everyone."""
+        return MODES[index] != SHUFFLE or self.isPro()
+
+    def chooseLoop(self, sender=None):
+        """The Loop menu. Shuffle without a key asks for one and the menu goes
+        back to the loop it was on; once the key is in, Shuffle comes on."""
+        index = self.w.mode.get()
+        if self.loopAllowed(index):
+            self.setLoop(index)
+            return
+        self.w.mode.set(self.loopIndex)
+        self.askForKey(lambda: self.setLoop(index))
+
+    def setLoop(self, index):
+        self.w.mode.set(index)
+        self.loopIndex = index
+        self.settingsChanged()
+
+    def paintLoopMenu(self):
+        """Shuffle carries a PRO in the menu, as the Pro things do on the web,
+        until there is a key."""
+        try:
+            item = self.w.mode.getNSPopUpButton().itemAtIndex_(MODES.index(SHUFFLE))
+        except Exception:
+            return
+        if self.isPro():
+            # the plain title back too: the attributed one had taken its place
+            item.setAttributedTitle_(None)
+            item.setTitle_(SHUFFLE)
+            item.setToolTip_(None)
+            return
+        title = NSMutableAttributedString.alloc().init()
+        title.appendAttributedString_(attributed(SHUFFLE + "  ", uiFont(12),
+                                                 NSColor.labelColor()))
+        title.appendAttributedString_(attributed("PRO", uiFont(9, NSFontWeightBold),
+                                                 ACCENT, kern=0.6, baseline=1))
+        item.setAttributedTitle_(title)
+        item.setToolTip_("Shuffle needs a Pro key")
+
     def paintShuffle(self):
         """The rate and the \u21bb stand beside the Loop only when it is
         Shuffle; the menu is the whole width otherwise."""
@@ -6013,6 +6056,7 @@ class KINOMAT(object):
         # it is the click itself that opens the sheet
         for button in (self.w.gif, self.w.mp4, self.w.png):
             button.enable(True)
+        self.paintLoopMenu()
 
     def showTransport(self):
         """Play or pause, as an SF Symbol with the text triangle as a fallback."""
@@ -6074,8 +6118,8 @@ class KINOMAT(object):
         self.caption("blurb", left, 48, wide,
                      ("Registered to %s. Everything below is open."
                       % self.proName()) if held and self.proName()
-                     else "Export needs a Pro key — the same one that opens "
-                          "the tools below.",
+                     else "Export, backdrops and Shuffle need a Pro key — the "
+                          "same one that opens the tools below.",
                      INK_LABEL, 12.5, height=38, into=s, wraps=True)
 
         mono = NSFont.monospacedSystemFontOfSize_weight_(13, NSFontWeightRegular) \
@@ -6162,6 +6206,9 @@ class KINOMAT(object):
         Glyphs.defaults[NAME_DEFAULT] = ""
         self.closeSheet()
         self.paintKey()
+        # Shuffle goes with the key
+        if not self.loopAllowed(self.w.mode.get()):
+            self.setLoop(0)
 
     def closeSheet(self, sender=None):
         try:
@@ -7052,7 +7099,11 @@ class KINOMAT(object):
         number("duration", "duration")
         number("fps", "fps", True)
         choose("easing", "ease", EASE_NAMES)
-        choose("loop", "mode", MODES)
+        # Shuffle only with a key: without one the loop stays as it is
+        loop = data.get("loop")
+        if loop in MODES and self.loopAllowed(MODES.index(loop)):
+            self.w.mode.set(MODES.index(loop))
+            self.loopIndex = MODES.index(loop)
         choose("animate", "unit", UNITS)
         number("repeat", "loops", True)
         canvas = data.get("canvas")

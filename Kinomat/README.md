@@ -1,6 +1,6 @@
 # 🎥 Kinomat
 
-**Version 1.15** — for Glyphs 3 and 4, macOS 10.15 or later.
+**Version 1.16** — for Glyphs 3 and 4, macOS 10.15 or later.
 
 By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
@@ -79,7 +79,7 @@ A document with axes films its **variable font export** from *Font Info ▸ Expo
 | `Cycle` | instead of the text, one glyph at a time: the ones typed in the box (a line each, one above the other, with more lines), or every glyph of the font with a Unicode value when the box is empty. Each glyph stays on screen 0.3 s, always forward, while the axes move as set: a long list makes the cycle longer, up to 18 s, and the panel says so beside the lanes. Glyphs whose curves cannot be made compatible between masters are left out, and the panel says how many |
 | `Duration` | seconds, and `fps` frames a second |
 | `Easing` | Linear · Ease In · Ease Out · Ease In-Out · Sine In-Out · Expo In-Out · Back In-Out · Elastic Out · Bounce Out |
-| `Loop` | **Ping-pong** out and back · **Restart** out and from the start again · **Play once** · **Shuffle** each letter (or word, or line) jumps on its own to random values of the ticked lanes — the field beside it is how many changes a second, **↻** draws again |
+| `Loop` | **Ping-pong** out and back · **Restart** out and from the start again · **Play once** · **Shuffle** (Pro) each letter (or word, or line) jumps on its own to random values of the ticked lanes — the field beside it is how many changes a second, **↻** draws again |
 | `Animate` | **Whole** the text as one, every line together · **Words** · **Letters**, each piece a step behind the one before. A single word has nothing to divide, and the panel says so |
 | `Repeat` | how many times the loop runs in the MP4. Beside it, how long the MP4 comes out: Duration × Repeat, or one loop with Play once. A GIF plays one loop, forever |
 
