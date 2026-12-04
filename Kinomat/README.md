@@ -1,6 +1,6 @@
 # 🎥 Kinomat
 
-**Version 1.14** — for Glyphs 3 and 4, macOS 10.15 or later.
+**Version 1.15** — for Glyphs 3 and 4, macOS 10.15 or later.
 
 By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
@@ -45,7 +45,7 @@ A document with axes films its **variable font export** from *Font Info ▸ Expo
 | | |
 |---|---|
 | the box | what is filmed, one line per line. It opens on the font's own name. **Words between asterisks take turns**: `*pippo*putty*poppy` shows one word at a time, each playing the whole animation for one Duration, so three words make a cycle three times as long. Text before the first asterisk stays put, and so does text after a closing asterisk and a space: `Superpop is *fun*bold*sweet*`. With Cycle on, the box is a list of glyphs and the asterisks are just asterisks |
-| `Size` | in points, on the canvas — with **Fit width** it is set for you, as wide as the canvas allows |
+| `Size` | in points, on the canvas — with **Fit width** it is set for you, as wide as the canvas allows, and the field is hidden |
 | `Leading` · `Track` | the distance between lines, as a percentage · letter-spacing, per thousand of the em, on top of the font's own kerning |
 | `Rotate` · align | turns the text, in degrees, around the middle of the canvas · left, centre, right |
 | `Ligatures` | **liga** standard ones, clig with them · **dlig** the discretionary ones. Measured as they are drawn |
@@ -79,7 +79,7 @@ A document with axes films its **variable font export** from *Font Info ▸ Expo
 | `Cycle` | instead of the text, one glyph at a time: the ones typed in the box (a line each, one above the other, with more lines), or every glyph of the font with a Unicode value when the box is empty. Each glyph stays on screen 0.3 s, always forward, while the axes move as set: a long list makes the cycle longer, up to 18 s, and the panel says so beside the lanes. Glyphs whose curves cannot be made compatible between masters are left out, and the panel says how many |
 | `Duration` | seconds, and `fps` frames a second |
 | `Easing` | Linear · Ease In · Ease Out · Ease In-Out · Sine In-Out · Expo In-Out · Back In-Out · Elastic Out · Bounce Out |
-| `Loop` | **Ping-pong** out and back · **Restart** out and from the start again · **Play once** |
+| `Loop` | **Ping-pong** out and back · **Restart** out and from the start again · **Play once** · **Shuffle** each letter (or word, or line) jumps on its own to random values of the ticked lanes — the field beside it is how many changes a second, **↻** draws again |
 | `Animate` | **Whole** the text as one, every line together · **Words** · **Letters**, each piece a step behind the one before. A single word has nothing to divide, and the panel says so |
 | `Repeat` | how many times the loop runs in the MP4. Beside it, how long the MP4 comes out: Duration × Repeat, or one loop with Play once. A GIF plays one loop, forever |
 

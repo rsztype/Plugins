@@ -10,6 +10,7 @@ from __future__ import division, print_function, unicode_literals
 
 import os
 import math
+import itertools
 import random
 import time
 import struct
@@ -103,7 +104,12 @@ EASINGS = [
 
 EASE_NAMES = [e[0] for e in EASINGS]
 LINEAR = EASE_NAMES.index("Linear")
-MODES = ["Ping-pong", "Restart", "Play once"]
+MODES = ["Ping-pong", "Restart", "Play once", "Shuffle"]
+# Shuffle (1.15): each piece jumps on its own to a random point of the lanes,
+# so many times a second, eased from one to the next; the draw after the last
+# is the first again, so the loop has no seam
+SHUFFLE_RATE = 1.5           # changes a second, when the field is empty
+SHUFFLE_MAX_RATE = 12.0
 ALIGNMENTS = ["Left", "Center", "Right"]
 
 # canvas presets: name, width, height
@@ -749,7 +755,7 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
                 backdrop=None, zoom=1.0, turn=0.0, bright=0.0, contrast=0.0,
                 ink=None, features=None, textTurn=0.0, outlines=False,
                 letterColours=None, starts=None, hits=None, ghosts=None,
-                opacity=1.0):
+                opacity=1.0, pieceAt=None):
     """A frame of the film, as a CGImage.
 
     letterColours: the letters with a colour of their own, as CGColors keyed
@@ -778,7 +784,13 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
         # block is measured at the size it has now. Pieces grow from the line they
         # stand on instead, and the block keeps its place while they do.
         grown, _, whole = laneShares(variationsAt(progress), track)
-        body = size * (grown if unit == "Whole" else 1.0)
+        if unit != "Whole":
+            # pieces: the block stands where the Size lane starts, and keeps
+            # that place while they grow. Counted at 100%, a Size lane From 10%
+            # placed the block for letters ten times taller and it left the
+            # frame (1.15, Squadra in 16:9)
+            grown = laneShares(variationsAt(0.0), track)[0]
+        body = size * grown
         capH = CoreText.CTFontGetCapHeight(
             variedFont(baseFont, body, whole, features))
         lead = body * leadPct / 100.0
@@ -844,9 +856,14 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
             kern = 0.0
             base = starts[i] if starts is not None and i < len(starts) else 0
             for k, piece in enumerate(pieces):
-                scale, tracked, variations = laneShares(
-                    variationsAt(unitProgress(progress, firstOf[i] + k,
-                                              pieceCount)), track)
+                # Shuffle: each piece has values of its own, not a delayed
+                # copy of the others'
+                if pieceAt is not None:
+                    values = pieceAt(progress, firstOf[i] + k)
+                else:
+                    values = variationsAt(unitProgress(progress, firstOf[i] + k,
+                                                       pieceCount))
+                scale, tracked, variations = laneShares(values, track)
                 # tracking is written per thousand of the em, the way a type
                 # designer says it; CoreText wants points
                 kern = size * scale * tracked / 1000.0
@@ -4006,6 +4023,22 @@ class KINOMAT(object):
 
         self.rowLabel("lbLoop", y - 1, "Loop")
         self.popup("mode", FIELD_X, y, FIELD_W, MODES)
+        # Shuffle's own, beside the menu: changes a second, and a new draw
+        # the menu is only narrowed, never moved: its own frame, as AppKit
+        # has it, is kept to come back to
+        self.loopFrameW = self.w.mode.getNSPopUpButton().frame().size.width
+        self.shuffleSeed = random.randint(1, 999999)
+        self.field("shuffleRate", FIELD_X + FIELD_W - 66, y - 1, 36,
+                   "%g" % SHUFFLE_RATE)
+        self.pill("reshuffle", FIELD_X + FIELD_W - 26, y - 1, 26, FIELD_H,
+                  "\u21bb", self.reshuffle,
+                  fill=SURF_FIELD, border=LINE_FIELD, colour=INK_BUTTON)
+        try:
+            self.w.shuffleRate.getNSTextField().setToolTip_(
+                "Shuffle: changes a second")
+            self.w.reshuffle.getNSButton().setToolTip_("Shuffle: draw again")
+        except Exception:
+            pass
         y += POPUP_H + 4
 
         self.rowLabel("lbUnit", y - 1, "Animate")
@@ -4515,9 +4548,18 @@ class KINOMAT(object):
         if len(self.offsets) != len(self.axes):
             self.rollOffsets()
         self.cfg["random"] = bool(self.randomCheck.on) and not self.cfg["alternate"]
+        # Shuffle takes the lanes over: no turns, no own starts, no stops
+        self.cfg["shuffle"] = self.cfg["mode"] == "Shuffle"
+        if self.cfg["shuffle"]:
+            self.cfg["alternate"] = self.cfg["random"] = False
+            rate = self.clamped(self.w.shuffleRate, SHUFFLE_RATE, 0.1,
+                                SHUFFLE_MAX_RATE)
+            self.cfg["shuffleSteps"] = max(2, int(round(rate * self.cfg["duration"])))
+            self.cfg["seed"] = self.shuffleSeed
+        self.paintShuffle()
         # Instances: the moving axes stop on the font's instances on the way
         self.cfg["stops"] = {}
-        if self.instancesCheck.on and not self.static:
+        if self.instancesCheck.on and not self.static and not self.cfg["shuffle"]:
             if getattr(self, "stopsOf", None) is not self.baseFont:
                 self.stopsOf = self.baseFont
                 self.fontStops = instanceStops(self.baseFont)
@@ -4645,7 +4687,8 @@ class KINOMAT(object):
         """Whether each lane takes the phase and eases itself: taking turns,
         starting somewhere else, or stopping on the instances."""
         c = self.cfg
-        return bool(c.get("alternate") or c.get("random") or c.get("stops"))
+        return bool(c.get("alternate") or c.get("random") or c.get("stops")
+                    or c.get("shuffle"))
 
     def laneAt(self, i, share):
         """Lane i at that share of its way, linear: eased as a whole, or
@@ -4683,6 +4726,8 @@ class KINOMAT(object):
         return phaseToProgress(phase, self.cfg["mode"], self.cfg["ease"])
 
     def axisValues(self, progress):
+        if self.cfg.get("shuffle"):
+            return self.shuffleValues(progress, 0)
         if self.cfg.get("alternate"):
             return self.alternateValues(progress)
         if self.cfg.get("random"):
@@ -4710,6 +4755,46 @@ class KINOMAT(object):
             return self.axisValues(phase)
         return self.axisValues(
             phaseToProgress(phase % 1.0, self.cfg["mode"], self.cfg["ease"]))
+
+    def shuffleDraw(self, index, step):
+        """Shuffle: where piece `index` stands at its `step`-th change: one
+        random point of every lane, the same every time it is asked for, so
+        the preview and the export are the same film."""
+        c = self.cfg
+        draw = random.Random("%s-%d-%d" % (c.get("seed", 0), index, step))
+        return [a + (b - a) * draw.random() for ident, a, b in c["ranges"]]
+
+    def shuffleValues(self, phase, index=0):
+        """
+        Shuffle: the piece goes from one draw to the next, eased, a change
+        every 1/rate of a second. The count of changes is whole and the draw
+        after the last is the first again, so the loop closes on itself.
+        """
+        c = self.cfg
+        steps = max(2, int(c.get("shuffleSteps", 2)))
+        at = (phase % 1.0) * steps
+        step = int(at)
+        share = EASINGS[c["ease"]][1](at - step)
+        here = self.shuffleDraw(index, step % steps)
+        there = self.shuffleDraw(index, (step + 1) % steps)
+        return dict((ident, p + (q - p) * share)
+                    for (ident, a, b), p, q in zip(c["ranges"], here, there))
+
+    def shuffleCorners(self):
+        """Shuffle, for the fit: the pieces stand anywhere in the lanes, not
+        all at the same point, so the widest and tallest the text can get is
+        looked for at every lane's ends (and middles, when there are few)."""
+        ranges = self.cfg["ranges"]
+        moving = [i for i, (ident, a, b) in enumerate(ranges) if a != b][:6]
+        shares = (0.0, 0.5, 1.0) if len(moving) <= 3 else (0.0, 1.0)
+        out = []
+        for picked in itertools.product(shares, repeat=len(moving)):
+            values = dict((ident, a) for ident, a, b in ranges)
+            for i, share in zip(moving, picked):
+                ident, a, b = ranges[i]
+                values[ident] = a + (b - a) * share
+            out.append(values)
+        return out
 
     def randomValues(self, phase):
         """
@@ -4886,7 +4971,8 @@ class KINOMAT(object):
         return (id(self.baseFont), getattr(self, "vfPath", None)) + tuple(
             repr(c.get(name)) for name in (
                 "lines", "frames", "words", "track", "features", "alternate", "random",
-                "moving", "mode", "ease", "ranges", "stops", "holds", "offsets"))
+                "moving", "mode", "ease", "ranges", "stops", "holds", "offsets",
+                "shuffle", "unit"))
 
     def measureBlock(self):
         """
@@ -4922,8 +5008,9 @@ class KINOMAT(object):
             positions = [k / float(steps) for k in range(steps)]
         found = {"widest": 0.0, "capH": 0.0, "top": 0.0, "below": 0.0,
                  "topEm": 0.0, "belowEm": 0.0}
-        for position in positions:
-            variations = self.axisValues(position)
+        states = (self.shuffleCorners() if self.cfg.get("shuffle")
+                  else [self.axisValues(position) for position in positions])
+        for variations in states:
             for item in candidates:
                 w, c = measureLines(self.baseFont, item, variations,
                                     self.cfg["track"], self.cfg["features"])
@@ -4937,6 +5024,14 @@ class KINOMAT(object):
                 found["topEm"] = max(found["topEm"], top)
                 found["belowEm"] = max(found["belowEm"], below)
         found["lines"] = max(candidates, key=len)
+        # the leading is a share of the size the lines are drawn at: grown by
+        # the Size lane as the whole block, or where the lane starts for pieces
+        # (renderFrame). Counted at 100%, a Size lane From 10% left the gaps
+        # between lines ten times too tall and Fit width came out small (1.15)
+        if self.cfg.get("unit") == "Whole":
+            found["leadScale"] = max(laneShares(v, 0.0)[0] for v in states)
+        else:
+            found["leadScale"] = laneShares(self.valuesAtPhase(0.0), 0.0)[0]
         return found
 
     def fitSize(self, block=None):
@@ -4956,7 +5051,7 @@ class KINOMAT(object):
         spill = block["capH"] * OVERSHOOT
         blockPerEm = (max(block["capH"], block["top"] - spill) +
                       max(0.0, block["below"] - spill)) / 1000.0 + \
-            (self.cfg["lead"] / 100.0) * (len(lines) - 1)
+            (self.cfg["lead"] / 100.0) * (len(lines) - 1) * block.get("leadScale", 1.0)
         byHeight = (canvasH * 0.85) / max(0.01, blockPerEm)
         return min(byWidth, byHeight)
 
@@ -5051,7 +5146,8 @@ class KINOMAT(object):
                            c.get("features"), c.get("textTurn", 0.0),
                            c.get("outlines", False),
                            c.get("letterColours"), starts, hits, ghosts,
-                           c.get("opacity", 1.0))
+                           c.get("opacity", 1.0),
+                           self.shuffleValues if c.get("shuffle") else None)
 
     # -- preview -------------------------------------------------------------
 
@@ -5458,6 +5554,13 @@ class KINOMAT(object):
         # and keep an old number, so Size seemed not to work)
         if self.fitCheck.on:
             self.showFittedSize()
+        # 1.15 "quando clicco su fit width deve sparire size": with Fit on
+        # the size is Fit's, so its field goes; unticking Fit brings it back
+        # holding the fitted number, ready to be typed over
+        for name in ("size", "sizeBox"):
+            control = getattr(self.w, name, None)
+            if control is not None:
+                control.show(not self.fitCheck.on)
         # and while Real time follows a video, the film's time is the clip's
         following = self.following()
         self.w.duration.enable(not following)
@@ -5502,6 +5605,30 @@ class KINOMAT(object):
         if self.static:
             return "static font \u00b7 no axes, so size and tracking move"
         return "drag handles to set FROM \u2192 TO"
+
+    def reshuffle(self, sender=None):
+        """Shuffle: another draw, the same rhythm."""
+        self.shuffleSeed = random.randint(1, 999999)
+        self.settingsChanged()
+
+    def paintShuffle(self):
+        """The rate and the \u21bb stand beside the Loop only when it is
+        Shuffle; the menu is the whole width otherwise."""
+        on = MODES[self.w.mode.get()] == "Shuffle"
+        if getattr(self, "shuffleShown", None) == on:
+            return
+        self.shuffleShown = on
+        try:
+            menu = self.w.mode.getNSPopUpButton()
+            menu.setFrameSize_((self.loopFrameW - 72 if on else self.loopFrameW,
+                                menu.frame().size.height))
+            menu.setNeedsDisplay_(True)
+        except Exception:
+            pass
+        for name in ("shuffleRate", "shuffleRateBox", "reshuffle"):
+            control = getattr(self.w, name, None)
+            if control is not None:
+                control.show(on)
 
     def toggleAnimate(self, index):
         self.animate[index] = bool(self.axisChecks[index].on)
@@ -6564,6 +6691,9 @@ class KINOMAT(object):
             "contrast": self.contrast,
             "random": bool(self.randomCheck.on),
             "instances": bool(self.instancesCheck.on),
+            "shuffleRate": self.clamped(self.w.shuffleRate, SHUFFLE_RATE, 0.1,
+                                        SHUFFLE_MAX_RATE),
+            "shuffleSeed": int(self.shuffleSeed),
             "offsets": [round(float(v), 4) for v in self.offsets],
             # 1.14 "deve salvare tutte le impostazioni": which variable export
             # is filmed, and the codec of the MP4
@@ -6982,6 +7112,9 @@ class KINOMAT(object):
             self.offsets = [float(v) % 1.0 for v in data["offsets"]]
         tick("random", self.randomCheck)
         tick("instances", self.instancesCheck)
+        number("shuffleRate", "shuffleRate")
+        if isinstance(data.get("shuffleSeed"), int):
+            self.shuffleSeed = data["shuffleSeed"]
         if data.get("codec") in ("H.264", "HEVC"):
             self.wantHEVC = data["codec"] == "HEVC"
             self.paintCodec()
