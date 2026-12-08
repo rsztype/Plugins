@@ -135,12 +135,14 @@ UNITS = ["Whole", "Words", "Letters"]
 # One key unlocks every Resistenza tool, and the site already answers for it:
 # GET verify.php?key=… -> {"ok": true, "name": "…"}.
 VERIFY_URL = "https://resistenza.es/tools/verify.php?key=%s"
-# 1.17: a short anonymous note each time the panel opens and each time a film
-# is exported, so we know how much Kinomat is used. It carries the event, a
-# random number made once for this copy, the plugin and Glyphs versions and
-# whether a key is in. No key, no name, nothing about the font.
+# 1.17: a short note each time the panel opens and each time a film is
+# exported, so we know how much Kinomat is used. It carries the event, a random
+# number made once for this copy, the plugin and Glyphs versions and, since
+# 1.18, the Pro key when one is entered (the one verify.php already sees), so a
+# use can be matched to its customer. Without a key it stays anonymous.
+# Nothing about the font is sent.
 TRACK_URL = ("https://resistenza.es/tools/track.php"
-             "?ev=%s&id=%s&v=%s&g=%s&pro=%d")
+             "?ev=%s&id=%s&v=%s&g=%s&pro=%d&k=%s")
 INSTALL_DEFAULT = "com.rsztype.Kinomat.installID"
 BUY_URL = "https://buy.stripe.com/5kQ5kD5SX38m19New9eQM05"
 TOOLS_URL = "https://resistenza.es/tools"
@@ -230,8 +232,9 @@ def trackUse(event):
         except Exception:
             glyphs = ""
         q = urllib.parse.quote
+        key = str(Glyphs.defaults.get(KEY_DEFAULT) or "").strip()
         url = TRACK_URL % (q(event), q(str(install)), q(VERSION), q(glyphs),
-                           1 if Glyphs.defaults.get(KEY_DEFAULT) else 0)
+                           1 if key else 0, q(key))
 
         def send():
             try:
