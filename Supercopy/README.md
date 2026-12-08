@@ -6,7 +6,7 @@ By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
 A plugin for the [Glyphs font editor](https://glyphsapp.com/). It adds **📋 Supercopy** to the right-click menu of the Edit View and the Font View: it copies the selected glyphs as real text instead of `/glyphnames`, so they paste into another Glyphs file, where that font shapes them again, or into any other app.
 
-<img src="SupercopyMenu.png" alt="The right-click menu of Glyphs with 📋 Supercopy at the bottom, below Copy Glyph Names" width="276">
+<img src="SupercopyMenu.png" alt="The right-click menu of Glyphs with 📋 Supercopy highlighted at the bottom, below Copy Glyph Names" width="276">
 
 ### What it does
 
