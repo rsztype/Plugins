@@ -12,6 +12,12 @@ A plugin for the [Glyphs font editor](https://glyphsapp.com/) that turns your va
 
 **Usage note.** Kinomat tells resistenza.es each time the panel opens and each time a film is exported: the event, a random number for this copy of the plugin, and the plugin and Glyphs versions. With a Pro key entered it also sends the key, so the use is linked to the purchase; without a key it stays anonymous. Nothing about your font is sent.
 
+### Video
+
+[![Introducing Kinomat 1.18 — watch on YouTube](Kinomat-video.jpg)](https://www.youtube.com/watch?v=rrV5TGCO6uc)
+
+**[Introducing Kinomat 1.18 — watch on YouTube ▶](https://www.youtube.com/watch?v=rrV5TGCO6uc)**
+
 <img src="Kinomat.png" alt="The Kinomat panel: the settings on the left with the FONT Export row, a K in Industria Serif on a yellow stage, and one lane per axis underneath, Weight and Italic moving." title="Kinomat screenshot" width="720">
 
 ### Final result
