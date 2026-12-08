@@ -12,8 +12,6 @@ A plugin for the [Glyphs font editor](https://glyphsapp.com/). It adds **📋 Su
 
 When you copy in an Edit tab, Glyphs writes a `/name` for every glyph without a Unicode value: ligatures, conjuncts, positional forms and alternates. Supercopy takes each of them back to the characters it is made of, reading the Unicode value, then the production name, then the glyph name.
 
-![What ⌘C copies from a Glyphs Edit tab, next to what Supercopy copies](SupercopyScreenshot.png)
-
 That makes it work well for **complex scripts**:
 
 - **Arabic**: positional forms and ligatures (`beh-ar.init` → ب, `lam_alef-ar` → لا, `veh_yehbarree.ar.fina` → ڤے)
