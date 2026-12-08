@@ -6,7 +6,7 @@ https://resistenza.es/glyphs/
 
 ## Contents
 
-- [**🎥 Kinomat**](Kinomat/) `v1.16` — turns your variable font into a short animation: type a word, choose which axes move, export MP4, GIF or a PNG sequence. A virtual master animates like any other, a click on a letter gives it a colour of its own, and Cycle, Onion skin, Reverse, Instances and Shuffle give the motion new shapes. Exporting and Shuffle need a Pro key. **[Manual →](https://resistenza.es/glyphs/kinomat.html)**
+- [**🎥 Kinomat**](Kinomat/) `v1.17` — turns your variable font into a short animation: type a word, choose which axes move, export MP4, GIF or a PNG sequence. A virtual master animates like any other, a click on a letter gives it a colour of its own, and Cycle, Onion skin, Reverse, Instances and Shuffle give the motion new shapes. Exporting and Shuffle need a Pro key. **[Manual →](https://resistenza.es/glyphs/kinomat.html)**
 
 - [**🕘 Glyphstory**](Glyphstory/) `v0.83` — formerly History: Photoshop's History panel for the glyph you are drawing: every change becomes a named state with a small picture. Click one to go back, hover it to see its outline, or restore only the selected nodes from it. Kept per layer and on disk, so it is still there tomorrow.
 

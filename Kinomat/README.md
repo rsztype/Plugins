@@ -1,6 +1,6 @@
 # 🎥 Kinomat
 
-**Version 1.16** — for Glyphs 3 and 4, macOS 10.15 or later.
+**Version 1.17** — for Glyphs 3 and 4, macOS 10.15 or later.
 
 By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
@@ -9,6 +9,8 @@ A plugin for the [Glyphs font editor](https://glyphsapp.com/) that turns your va
 **[Read the manual →](https://resistenza.es/glyphs/kinomat.html)**
 
 **Exporting the film needs the Pro version.** Everything else is the demo, and the demo is the whole panel. One payment, no subscription: **[get the key — €19](https://buy.stripe.com/5kQ5kD5SX38m19New9eQM05)**. The same key opens the tools at [resistenza.es/tools](https://resistenza.es/tools/).
+
+**Usage note.** Since 1.17 Kinomat tells resistenza.es, anonymously, each time the panel opens and each time a film is exported: the event, a random number for this copy of the plugin, the plugin and Glyphs versions, and whether a key is entered. No name, no key, nothing about your font.
 
 <img src="Kinomat.png" alt="The Kinomat panel: the settings on the left with the FONT Export row, a K in Industria Serif on a yellow stage, and one lane per axis underneath, Weight and Italic moving." title="Kinomat screenshot" width="720">
 

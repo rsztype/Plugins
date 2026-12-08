@@ -133,9 +133,15 @@ DEFAULT_PRESET = PRESET_NAMES.index("Post 1:1")
 UNITS = ["Whole", "Words", "Letters"]
 
 # One key unlocks every Resistenza tool, and the site already answers for it:
-# GET verify.php?key=… -> {"ok": true, "name": "…"}. Nothing else is sent, and
-# nothing about the font ever leaves the machine.
+# GET verify.php?key=… -> {"ok": true, "name": "…"}.
 VERIFY_URL = "https://resistenza.es/tools/verify.php?key=%s"
+# 1.17: a short anonymous note each time the panel opens and each time a film
+# is exported, so we know how much Kinomat is used. It carries the event, a
+# random number made once for this copy, the plugin and Glyphs versions and
+# whether a key is in. No key, no name, nothing about the font.
+TRACK_URL = ("https://resistenza.es/tools/track.php"
+             "?ev=%s&id=%s&v=%s&g=%s&pro=%d")
+INSTALL_DEFAULT = "com.rsztype.Kinomat.installID"
 BUY_URL = "https://buy.stripe.com/5kQ5kD5SX38m19New9eQM05"
 TOOLS_URL = "https://resistenza.es/tools"
 MANUAL_URL = "https://resistenza.es/glyphs/kinomat.html"
@@ -202,6 +208,42 @@ def verifyKey(key):
         return bool(answer.get("ok")), str(answer.get("name") or "")
     except Exception as error:
         return None, str(error)
+
+
+def trackUse(event):
+    """
+    Note one use on the site, in the background: never waits, never complains.
+
+    The defaults are read here, on the main thread; only the request itself
+    goes to a worker thread, through NSData as in verifyKey (system trust).
+    """
+    try:
+        import threading
+        import urllib.parse
+        import uuid
+        install = Glyphs.defaults.get(INSTALL_DEFAULT) or ""
+        if not install:
+            install = uuid.uuid4().hex
+            Glyphs.defaults[INSTALL_DEFAULT] = install
+        try:
+            glyphs = "%s (%s)" % (Glyphs.versionString, Glyphs.buildNumber)
+        except Exception:
+            glyphs = ""
+        q = urllib.parse.quote
+        url = TRACK_URL % (q(event), q(str(install)), q(VERSION), q(glyphs),
+                           1 if Glyphs.defaults.get(KEY_DEFAULT) else 0)
+
+        def send():
+            try:
+                with objc.autorelease_pool():
+                    NSData.dataWithContentsOfURL_(NSURL.URLWithString_(url))
+            except Exception:
+                pass
+        worker = threading.Thread(target=send)
+        worker.daemon = True
+        worker.start()
+    except Exception:
+        pass
 
 
 def splitUnits(text, unit):
@@ -6342,6 +6384,7 @@ class KINOMAT(object):
             self.endExport(wasPlaying)
         mb = os.path.getsize(path) / 1048576.0
         self.w.status.set("Saved · %s · %.1f MB" % (os.path.basename(path), mb))
+        trackUse("gif")
         if mb > 8:
             Message("Kinomat", "The GIF is %.1f MB.\nLower the canvas, fps or "
                                  "duration to stay under 8 MB." % mb)
@@ -6377,6 +6420,7 @@ class KINOMAT(object):
         mb = os.path.getsize(path) / 1048576.0
         self.w.status.set("Saved · %s · %d×%d · %.1f MB · %s"
                           % (os.path.basename(path), cw, ch, mb, codec))
+        trackUse("mp4")
 
     def exportPNG(self, sender=None):
         """Every frame as its own PNG, in a folder named after the font."""
@@ -6410,6 +6454,7 @@ class KINOMAT(object):
         finally:
             self.endExport(wasPlaying)
         self.w.status.set("Saved · %d frames · %s" % (written, stem))
+        trackUse("png")
 
     # -- the backdrop -----------------------------------------------------------
 
@@ -7358,6 +7403,7 @@ class KINOMATPlugin(GeneralPlugin):
 			return
 		try:
 			KINOMAT()
+			trackUse("open")
 		except Exception:
 			import traceback
 			report = traceback.format_exc()
