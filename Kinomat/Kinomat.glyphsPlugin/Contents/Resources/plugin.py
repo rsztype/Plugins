@@ -154,7 +154,10 @@ MANUAL_URL = "https://resistenza.es/glyphs/kinomat.html"
 LATEST_URL = ("https://raw.githubusercontent.com/rsztype/Plugins/main/"
               "Kinomat/Kinomat.glyphsPlugin/Contents/Info.plist")
 PLUGIN_PAGE = "https://github.com/rsztype/Plugins/tree/main/Kinomat"
-LATEST = {"version": None, "asked": False}
+LATEST = {"version": None, "asked": 0.0}
+# asked again after this long: Glyphs stays open for days (09-12-2026: "non
+# lo vedo update" — asked once per session, a release came out after it)
+LATEST_AGAIN = 3600.0
 
 
 def bundleVersion():
@@ -235,15 +238,15 @@ def isNewer(latest, current):
 
 def askLatest(then):
     """
-    The version on GitHub, read in the background once per Glyphs session;
+    The version on GitHub, read in the background at most once an hour;
     then(version) is called on the main thread when it is known. Never
     waits, never complains: offline, the panel just says nothing.
     """
-    if LATEST["asked"]:
-        if LATEST["version"]:
-            then(LATEST["version"])
+    if LATEST["version"]:
+        then(LATEST["version"])
+    if time.time() - LATEST["asked"] < LATEST_AGAIN:
         return
-    LATEST["asked"] = True
+    LATEST["asked"] = time.time()
     try:
         import threading
         import plistlib
