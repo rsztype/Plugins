@@ -8,17 +8,17 @@ A plugin for the [Glyphs font editor](https://glyphsapp.com/) that turns your va
 
 **[Read the manual →](https://resistenza.es/glyphs/kinomat.html)**
 
-**Exporting the film needs the Pro version.** Everything else is the demo, and the demo is the whole panel. One payment, no subscription: **[get the key — €19](https://buy.stripe.com/5kQ5kD5SX38m19New9eQM05)**. The same key opens the tools at [resistenza.es/tools](https://resistenza.es/tools/).
-
-**Usage note.** Kinomat tells resistenza.es each time the panel opens and each time a film is exported: the event, a random number for this copy of the plugin, and the plugin and Glyphs versions. With a Pro key entered it also sends the key, so the use is linked to the purchase; without a key it stays anonymous. Nothing about your font is sent.
+<img src="Kinomat.png" alt="The Kinomat 1.18 panel: the settings on the left, a K in Squadra on a blue stage, and one lane per axis underneath, Width and Weight moving." title="Kinomat screenshot" width="720">
 
 ### Video
 
-[![Introducing Kinomat 1.18 — watch on YouTube](Kinomat-video.jpg)](https://www.youtube.com/watch?v=rrV5TGCO6uc)
+<a href="https://www.youtube.com/watch?v=rrV5TGCO6uc"><img src="Kinomat-video.jpg" alt="Introducing Kinomat 1.18 — the video, on YouTube" title="Introducing Kinomat 1.18 — watch on YouTube" width="720"></a>
 
-**[Introducing Kinomat 1.18 — watch on YouTube ▶](https://www.youtube.com/watch?v=rrV5TGCO6uc)**
+*Introducing Kinomat 1.18* — [watch on YouTube ↗](https://www.youtube.com/watch?v=rrV5TGCO6uc)
 
-<img src="Kinomat.png" alt="The Kinomat 1.18 panel: the settings on the left, a K in Squadra on a blue stage, and one lane per axis underneath, Width and Weight moving." title="Kinomat screenshot" width="720">
+**Exporting the film needs the Pro version.** Everything else is the demo, and the demo is the whole panel. One payment, no subscription: **[get the key — €19](https://buy.stripe.com/5kQ5kD5SX38m19New9eQM05)**. The same key opens the tools at [resistenza.es/tools](https://resistenza.es/tools/).
+
+**Usage note.** Kinomat tells resistenza.es each time the panel opens and each time a film is exported: the event, a random number for this copy of the plugin, and the plugin and Glyphs versions. With a Pro key entered it also sends the key, so the use is linked to the purchase; without a key it stays anonymous. Nothing about your font is sent.
 
 ### Final result
 
