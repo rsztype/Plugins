@@ -1,6 +1,6 @@
 # 🕘 Glyphstory
 
-**Version 0.83** — for Glyphs 4, macOS 10.15 or later.
+**Version 0.84** — for Glyphs 4, macOS 10.15 or later.
 
 By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
@@ -12,7 +12,7 @@ By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
 1. Unzip the download and double-click `Glyphstory.glyphsPlugin` — Glyphs will offer to install it. (Alternatively, drop it into `~/Library/Application Support/Glyphs 4/Plugins/`.)
 2. Restart Glyphs.app.
-3. Open the panel from *Window ▸ Glyphstory*.
+3. Open an Edit tab: Glyphstory is a tab of the left sidebar, the clock icon. *Window ▸ Glyphstory* opens the sidebar on it (useful when the sidebar is too narrow to show every tab). On a Glyphs 4 without the left sidebar the same menu opens it as a window.
 
 ### Usage Instructions
 

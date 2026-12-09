@@ -18,7 +18,10 @@ the glyph; the camera adds one. The first button makes a new layer from the stat
 forward and back, copy a state to the background, clear and purge, and the options — how many
 states to keep, non-linear history, the first snapshot, merging nudges into one state.
 
-The history is kept for every layer, from the moment Glyphs starts, whether the window is open or
+0.84: the panel lives in the left sidebar of every Edit tab (the clock), instead of a window of
+its own. On a Glyphs without that sidebar it opens as a window from Window ▸ Glyphstory, as before.
+
+The history is kept for every layer, from the moment Glyphs starts, whether the panel is open or
 not, and it is written to disk (~/Library/Application Support/es.resistenza.Glyphstory, a folder per font,
 a file per layer): reopen the font tomorrow and it is all still there — also after saving it under
 another name or moving it, since a layer missing from its font's folder is looked for in the others.
@@ -35,8 +38,9 @@ import traceback
 import objc
 from AppKit import (NSAffineTransform, NSAlert, NSApplication, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
 	NSAttributedString, NSBezierPath, NSColor, NSEvent, NSFont, NSFontAttributeName, NSGraphicsContext,
-	NSForegroundColorAttributeName, NSMenu, NSMenuItem, NSNotificationCenter, NSTextField, NSTrackingArea,
-	NSView, NSViewHeightSizable, NSViewWidthSizable)
+	NSForegroundColorAttributeName, NSImage, NSMenu, NSMenuItem, NSNotificationCenter, NSScrollView, NSTextField,
+	NSTrackingArea, NSView, NSViewController, NSViewHeightSizable, NSViewMaxYMargin, NSViewMinYMargin,
+	NSViewWidthSizable)
 from Foundation import NSMakePoint, NSMakeRect, NSMakeSize, NSObject, NSPoint
 from GlyphsApp import (GSAnchor, GSComponent, GSGuide, GSHint, GSLayer, GSNode, GSPath, Glyphs, DRAWBACKGROUND, DOCUMENTCLOSED,
 	UPDATEINTERFACE, WINDOW_MENU)
@@ -510,44 +514,160 @@ class RSZHistoryMenuTarget(NSObject):
 		except Exception:
 			print("Glyphstory — menu action:\n%s" % traceback.format_exc())
 
+	def clipResized_(self, notification):
+		try:
+			self.rszOwner.layout()
+		except Exception:
+			pass
+
+
+# ----------------------------------------------------------------------
+# the left sidebar of the Edit tab (Glyphs 4): one controller, and one panel, per Edit tab
+# ----------------------------------------------------------------------
+PLUGIN = None    # the plug-in, for the controllers Glyphs makes
+SIDEBAR_CLASS = None
+
+
+def sidebarClass():
+	"""The controller class, made once: a second definition under the same Objective-C name fails, and the
+	protocol has to be named in the class statement or Glyphs refuses it ("invalid left Sidebar
+	Controller")."""
+	global SIDEBAR_CLASS
+	if SIDEBAR_CLASS is not None:
+		return SIDEBAR_CLASS
+	try:
+		SIDEBAR_CLASS = objc.lookUpClass("RSZGlyphstorySidebar")
+		return SIDEBAR_CLASS
+	except objc.nosuchclass_error:
+		pass
+	proto = objc.protocolNamed("GSEditViewSidebarControllerProtocol")
+
+	class RSZGlyphstorySidebar(NSViewController, protocols=[proto]):
+
+		@classmethod
+		def title(cls):
+			return "Glyphstory"
+
+		@classmethod
+		def tabBarImage(cls):
+			image = None
+			try:
+				image = NSImage.imageWithSystemSymbolName_accessibilityDescription_(
+					"clock.arrow.circlepath", "Glyphstory")
+			except Exception:
+				pass
+			return image
+
+		def loadView(self):
+			view = NSView.alloc().initWithFrame_(NSMakeRect(0, 0, 250, 480))
+			view.setAutoresizingMask_(NSViewWidthSizable | NSViewHeightSizable)
+			self.setView_(view)
+			try:
+				self.rszPanel = HistoryPanel(PLUGIN, view)
+				PLUGIN.panels.append(self.rszPanel)
+			except Exception:
+				print("Glyphstory — sidebar:\n%s" % traceback.format_exc())
+
+		def setController_(self, controller):
+			self.rszController = controller
+			try:
+				self.setTitle_("Glyphstory")
+			except Exception:
+				pass
+
+		def controller(self):
+			return getattr(self, "rszController", None)
+
+		def viewDidAppear(self):
+			objc.super(RSZGlyphstorySidebar, self).viewDidAppear()
+			try:
+				PLUGIN.interfaceUpdated(None, force=True)
+			except Exception:
+				print("Glyphstory — sidebar:\n%s" % traceback.format_exc())
+
+		def viewDidDisappear(self):
+			objc.super(RSZGlyphstorySidebar, self).viewDidDisappear()
+			try:
+				panel = getattr(self, "rszPanel", None)
+				if panel is not None:
+					panel.hover = None
+				PLUGIN.redraw()
+				PLUGIN.saveAll()
+			except Exception:
+				pass
+
+	SIDEBAR_CLASS = RSZGlyphstorySidebar
+	return SIDEBAR_CLASS
+
 
 # ----------------------------------------------------------------------
 # the window
 # ----------------------------------------------------------------------
-class HistoryWindow(object):
+class HistoryPanel(object):
+	"""
+	The list, its header and its bar, built inside a host view: the view of a left sidebar tab
+	(0.84, one panel per Edit tab), or, on a Glyphs without that sidebar, a floating window.
+	In the sidebar no background is painted: the sidebar has its own material.
+	"""
 
-	def __init__(self, plugin):
-		import vanilla
+	def __init__(self, plugin, host=None):
 		self.plugin = plugin
 		self.font = None
 		self.layer = None
 		self.h = None
 		self.hover = None           # ("state" | "snap", index)
-		w = vanilla.FloatingWindow((250, 470), "Glyphstory %s" % VERSION, minSize=(210, 240),
-			autosaveName="com.rsztype.History.window")
-		w.header = vanilla.Group((0, 0, -0, HEADER_H))
-		self.list = RSZHistoryListView.alloc().initWithFrame_(NSMakeRect(0, 0, 250, 400))
+		self.w = None
+		self.sidebar = host is not None
+		if host is None:
+			import vanilla
+			w = vanilla.FloatingWindow((250, 470), "Glyphstory %s" % VERSION, minSize=(210, 240),
+				autosaveName="com.rsztype.History.window")
+			w.bind("close", self.closed)
+			self.w = w
+			host = w.getNSWindow().contentView()
+		self.host = host
+		b = host.bounds()
+		W, H = b.size.width, b.size.height
+		self.list = RSZHistoryListView.alloc().initWithFrame_(NSMakeRect(0, 0, W, 400))
 		self.list.rszOwner = self
 		self.list.setAutoresizingMask_(NSViewWidthSizable)
-		w.scroll = vanilla.ScrollView((0, HEADER_H, -0, -BAR_H), self.list, hasHorizontalScroller=False,
-			autohidesScrollers=True)
-		w.bar = vanilla.Group((0, -BAR_H, -0, BAR_H))
+		self.scroll = NSScrollView.alloc().initWithFrame_(NSMakeRect(0, BAR_H, W, max(H - HEADER_H - BAR_H, 10)))
+		self.scroll.setAutoresizingMask_(NSViewWidthSizable | NSViewHeightSizable)
+		self.scroll.setHasVerticalScroller_(True)
+		self.scroll.setHasHorizontalScroller_(False)
+		self.scroll.setAutohidesScrollers_(True)
+		self.scroll.setDrawsBackground_(not self.sidebar)
+		self.scroll.setDocumentView_(self.list)
+		host.addSubview_(self.scroll)
 		views = []
-		for group, header in ((w.header, True), (w.bar, False)):
-			v = RSZHistoryBarView.alloc().initWithFrame_(group.getNSView().bounds())
+		for header, frame, mask in (
+				(True, NSMakeRect(0, H - HEADER_H, W, HEADER_H), NSViewWidthSizable | NSViewMinYMargin),
+				(False, NSMakeRect(0, 0, W, BAR_H), NSViewWidthSizable | NSViewMaxYMargin)):
+			v = RSZHistoryBarView.alloc().initWithFrame_(frame)
 			v.rszOwner = self
 			v.rszHeader = header
-			v.setAutoresizingMask_(NSViewWidthSizable | NSViewHeightSizable)
-			group.getNSView().addSubview_(v)
+			v.setAutoresizingMask_(mask)
+			host.addSubview_(v)
 			views.append(v)
 		self.headerView, self.barView = views
 		self.target = RSZHistoryMenuTarget.alloc().init()
 		self.target.rszOwner = self
-		w.bind("close", self.closed)
-		w.bind("resize", self.resized)
-		self.w = w
-		w.open()
-		w.getNSWindow().makeFirstResponder_(self.list)
+		self.scroll.contentView().setPostsFrameChangedNotifications_(True)
+		self.scrollWatcher = RSZHistoryMenuTarget.alloc().init()
+		self.scrollWatcher.rszOwner = self
+		NSNotificationCenter.defaultCenter().addObserver_selector_name_object_(
+			self.scrollWatcher, "clipResized:", "NSViewFrameDidChangeNotification", self.scroll.contentView())
+		if self.w is not None:
+			self.w.open()
+			self.w.getNSWindow().makeFirstResponder_(self.list)
+
+	def onScreen(self):
+		"""Shown now: its tab in front, in a window. A panel of a tab behind or closed is not."""
+		try:
+			win = self.host.window()
+			return win is not None and not self.host.isHiddenOrHasHiddenAncestor()
+		except Exception:
+			return False
 
 	@property
 	def options(self):
@@ -581,11 +701,11 @@ class HistoryWindow(object):
 
 	def layout(self):
 		_, height = self.rows()
-		clip = self.w.scroll.getNSScrollView().contentView().bounds()
+		clip = self.scroll.contentView().bounds()
 		self.list.setFrameSize_(NSMakeSize(clip.size.width, max(height, clip.size.height)))
 		self.list.setNeedsDisplay_(True)
 
-	def resized(self, sender):
+	def resized(self, sender=None):
 		self.layout()
 
 	def selected(self):
@@ -605,8 +725,9 @@ class HistoryWindow(object):
 	# -- drawing
 	def drawList(self, bounds):
 		pal = palette(self.list)
-		pal["bg"].set()
-		NSBezierPath.fillRect_(bounds)
+		if not self.sidebar:
+			pal["bg"].set()
+			NSBezierPath.fillRect_(bounds)
 		if self.h is None or self.layer is None:
 			drawText("Open a glyph in an Edit tab", 12, 12, 11, pal["dim"])
 			drawText("to see its history.", 12, 27, 11, pal["dim"])
@@ -664,8 +785,9 @@ class HistoryWindow(object):
 
 	def drawBar(self, view, bounds, header):
 		pal = palette(view)
-		pal["bar"].set()
-		NSBezierPath.fillRect_(bounds)
+		if not self.sidebar:
+			pal["bar"].set()
+			NSBezierPath.fillRect_(bounds)
 		pal["line"].set()
 		NSBezierPath.fillRect_(NSMakeRect(0, bounds.size.height - 1 if header else 0, bounds.size.width, 1))
 		if header:
@@ -1131,8 +1253,13 @@ class HistoryWindow(object):
 		if redraw:
 			self.plugin.redraw()
 
-	def closed(self, sender):
-		self.plugin.window = None
+	def closed(self, sender=None):
+		if self in self.plugin.panels:
+			self.plugin.panels.remove(self)
+		try:
+			NSNotificationCenter.defaultCenter().removeObserver_(self.scrollWatcher)
+		except Exception:
+			pass
 		self.plugin.redraw()
 		self.plugin.saveAll()
 
@@ -1152,13 +1279,30 @@ class HistoryPlugin(GeneralPlugin):
 			model.migrate()           # the histories of 0.81 and earlier, out of Glyphs' own folder
 		except Exception:
 			print("Glyphstory — move:\n%s" % traceback.format_exc())
-		self.window = None
+		global PLUGIN
+		PLUGIN = self
+		self.panels = []             # HistoryPanel: one per Edit tab's sidebar (or the one window)
 		self.busy = False
 		self.histories = {}          # font key -> model.FontHistory
 		self.savePending = False
 		self.thumbs = Thumbs()
 		self.options = readOptions()
 		self.undoSeen = False
+		# 0.84: a tab in the left sidebar of the Edit view. Registered at launch: each window takes
+		# the list of tabs when it opens. Without that sidebar (an older Glyphs) the window of before.
+		self.inSidebar = False
+		try:
+			handler = objc.lookUpClass("GSCallbackHandler")
+		except objc.nosuchclass_error:
+			handler = None
+		try:
+			if handler is not None and handler.respondsToSelector_("addEditViewLeftSidebarController:"):
+				handler.addEditViewLeftSidebarController_(sidebarClass())
+				self.inSidebar = True
+		except Exception:
+			print("Glyphstory — sidebar:\n%s" % traceback.format_exc())
+		# Window ▸ Glyphstory: the window (old Glyphs), or the sidebar opened on Glyphstory's tab. With
+		# many sidebar tabs and a narrow sidebar the clock can be cut off at the right edge
 		try:
 			item = NSMenuItem(self.name, self.openWindow_)
 			item.setTarget_(self)
@@ -1182,14 +1326,49 @@ class HistoryPlugin(GeneralPlugin):
 			print("Glyphstory — callback:\n%s" % traceback.format_exc())
 
 	def openWindow_(self, sender):
+		if self.inSidebar:
+			try:
+				self.showSidebarTab()
+			except Exception:
+				print("Glyphstory — sidebar:\n%s" % traceback.format_exc())
+			return
 		try:
-			if self.window is None:
-				self.window = HistoryWindow(self)
+			windows = [p for p in self.panels if p.w is not None]
+			if windows:
+				windows[0].w.makeKey()
 			else:
-				self.window.w.makeKey()
+				self.panels.append(HistoryPanel(self))
 			self.interfaceUpdated(None, force=True)
 		except Exception:
 			print("Glyphstory:\n%s" % traceback.format_exc())
+
+	@objc.python_method
+	def showSidebarTab(self):
+		"""The front Edit tab: its left sidebar open, on Glyphstory's tab. Without an Edit tab, one is
+		opened for the selected glyphs."""
+		font = Glyphs.font
+		if font is None:
+			return
+		if font.currentTab is None:
+			font.newTab("".join("/" + l.parent.name for l in (font.selectedLayers or [])[:20] if l.parent))
+		evc = font.parent.windowController().activeEditViewController()
+		if evc is None:
+			return
+		if evc.leftSidebarView().isHiddenOrHasHiddenAncestor():
+			evc.toggleSidebar_(None)
+		cls = sidebarClass()
+		items = evc.leftSidebarTabView().tabViewItems()
+		for i in range(len(items)):
+			vc = items[i].viewController()
+			if vc is not None and vc.isKindOfClass_(cls):
+				evc.setSelectedSidebarTabBarIndex_(i)
+				break
+		self.interfaceUpdated(None, force=True)
+
+	@objc.python_method
+	def shown(self):
+		"""The panels on screen now."""
+		return [p for p in list(self.panels) if p.onScreen()]
 
 	@objc.python_method
 	def activeLayer(self):
@@ -1251,8 +1430,9 @@ class HistoryPlugin(GeneralPlugin):
 		try:
 			font, layer = self.activeLayer()
 			if layer is None or layer.parent is None:
-				if self.window is not None and self.window.layer is not None:
-					self.window.show(font, None, None)
+				for w in self.shown():
+					if w.layer is not None:
+						w.show(font, None, None)
 				return
 			# a drag in progress is one edit, recorded when the button goes up. Glyphs does not always
 			# update the interface once more after the button is let go, so History looks again by
@@ -1267,9 +1447,9 @@ class HistoryPlugin(GeneralPlugin):
 				if other is not layer:
 					self.record(font, other)
 			self.undoSeen = False
-			w = self.window
-			if w is not None and (changed or force or w.layer is not layer or w.h is not h):
-				w.show(font, layer, h)
+			for w in self.shown():
+				if changed or force or w.layer is not layer or w.h is not h:
+					w.show(font, layer, h)
 		except Exception:
 			print("Glyphstory — update:\n%s" % traceback.format_exc())
 
@@ -1289,11 +1469,14 @@ class HistoryPlugin(GeneralPlugin):
 	def drawGhost(self, layer, info):
 		"""Behind the glyph in the edit view: the state under the mouse, or the one pinned with the
 		eye, in orange."""
-		w = self.window
-		if w is None or w.h is None or w.layer is None:
-			return
 		try:
-			if layer is not w.layer and model.layerKey(layer) != model.layerKey(w.layer):
+			w = None
+			for p in self.shown():
+				if p.h is not None and p.layer is not None and (layer is p.layer or
+						model.layerKey(layer) == model.layerKey(p.layer)):
+					w = p
+					break
+			if w is None:
 				return
 			which = w.hover if (w.hover is not None and self.options.ghost) else w.h.compare
 			if which is None or which == w.selected():
@@ -1336,8 +1519,8 @@ class HistoryPlugin(GeneralPlugin):
 	def setOption(self, name, value):
 		writeOption(name, value)
 		self.options = readOptions()
-		if self.window is not None:
-			self.window.changed(redraw=True)
+		for w in self.shown():
+			w.changed(redraw=True)
 
 	@objc.python_method
 	def touched(self, font, layer=None):
