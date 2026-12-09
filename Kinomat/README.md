@@ -1,6 +1,6 @@
 # 🎥 Kinomat
 
-**Version 1.20** — for Glyphs 3 and 4, macOS 10.15 or later.
+**Version 1.21** — for Glyphs 3 and 4, macOS 10.15 or later.
 
 By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
@@ -8,7 +8,7 @@ A plugin for the [Glyphs font editor](https://glyphsapp.com/) that turns your va
 
 **[Read the manual →](https://resistenza.es/glyphs/kinomat.html)**
 
-<img src="Kinomat.png?v=120" alt="The Kinomat panel: the settings on the left, a K in Squadra on a blue stage, and one lane per axis underneath, Width and Weight moving." title="Kinomat screenshot" width="720">
+<img src="Kinomat.png?v=121" alt="The Kinomat panel: the settings on the left, a K in Squadra on a blue stage, and one lane per axis underneath, Width and Weight moving." title="Kinomat screenshot" width="720">
 
 **Exporting the film needs the Pro version.** Everything else is the demo, and the demo is the whole panel. One payment, no subscription: **[get the key — €19](https://buy.stripe.com/5kQ5kD5SX38m19New9eQM05)**. The same key opens the tools at [resistenza.es/tools](https://resistenza.es/tools/).
 
@@ -58,7 +58,7 @@ A document with axes films its **variable font export** from *Font Info ▸ Expo
 | `Rotate` · align | turns the text, in degrees, around the middle of the canvas · left, centre, right |
 | `Ligatures` | **liga** standard ones, clig with them · **dlig** the discretionary ones. Measured as they are drawn |
 | `Outlines` | the letters drawn as outlines only, in the Ink colour |
-| `Onion` | onion skin: the frames just gone by stay behind the text as fading ghosts, one every 0.1 s — how many, 1 to 12, in the field. In the preview and in every export |
+| `Onion` | onion skin: the frames just gone by stay behind the text as fading ghosts, one every 0.1 s — how many, 1 to 30, in the field. In the preview and in every export |
 | a letter's colour | click a letter on the stage: a box of swatches gives it a colour of its own — the house colours, the wheel, lighter and darker, a hex to type, or any colour from the system's panel. *Ink* gives it back. The colour stays with the letter as the text is edited, and is saved in the project |
 
 **CANVAS**

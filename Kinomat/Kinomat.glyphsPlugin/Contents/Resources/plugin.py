@@ -2716,6 +2716,7 @@ SIDE_W = COL_W * 2                   # the two of them, side by side
 GUTTER = 16                          # a column's own padding
 LABEL_W = 56                         # the right-aligned label column
 ONION_STEP = 0.1                     # Onion skin: seconds between two ghosts
+ONION_MAX = 30                       # ghosts at most (12 until 1.20; 09-12-2026: "aumenta gli onion fino a 30")
 ONION_ALPHA = 0.5                    # the ghost nearest the frame; the rest fade to nothing
 FIELD_X = GUTTER + LABEL_W + 10
 FIELD_W = COL_W - GUTTER - FIELD_X
@@ -4802,7 +4803,7 @@ class KINOMAT(object):
             self.cfg["duration"] = round(self.cfg["duration"] * self.cfg["turns"], 2)
         # Onion skin: how many ghosts, and how far apart in the cycle — a whole
         # number of the film's frames, so the export draws them on frames it has
-        self.cfg["onion"] = (int(self.clamped(self.w.onion, 4, 1, 12))
+        self.cfg["onion"] = (int(self.clamped(self.w.onion, 4, 1, ONION_MAX))
                              if self.onionCheck.on else 0)
         self.cfg["onionGap"] = (max(1, int(round(self.cfg["fps"] * ONION_STEP)))
                                 / float(self.frameCount()))
