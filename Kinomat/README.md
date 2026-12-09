@@ -105,7 +105,7 @@ A document with axes films its **variable font export** from *Font Info ▸ Expo
 | `Show Sliders` | draws the lanes in the film itself. With it on, each lane gets a **Hide** box to leave its own slider out |
 | `Instances` | the moving axes stop on the font's named instances on the way — Regular, Bold… — 0.4 s on each, a quarter of a second at least for every move. When the Duration leaves too little time the cycle grows, and the line beside the lanes says how long it runs |
 
-**THE BAR** — `Export MP4`, `GIF`, `PNG sequence`, `HTML`. *Pro.*
+**THE BAR** — `MP4`, `GIF`, `PNG sequence`, `HTML`. *Pro.*
 
 **HTML** writes a folder named as you choose, with the page inside and a `fonts/` folder holding the variable font. The page plays the film in the font itself, frame by frame as Kinomat set it: the letters stay text, sharp at any size, and the page weighs a few kilobytes where a film weighs megabytes. It fills the browser window and loops; a click pauses it. Keep the folder together when you move it. A backdrop goes in `images/` beside the font; a video backdrop comes out as its first frame. Fonts travel with the page, so share it only where the licence allows.
 

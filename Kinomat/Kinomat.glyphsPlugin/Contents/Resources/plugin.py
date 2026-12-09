@@ -4340,8 +4340,13 @@ class KINOMAT(object):
         # ---------------- export, last ----------------------------------------
         y = exportY + 7
         x = ZONE_PAD                      # the bar is the panel's, not a lane's
-        width = int(textWidth("Export MP4", uiFont(12, NSFontWeightSemibold))) + 36
-        self.pill("mp4", x, y, width, 30, "Export MP4", self.exportMP4,
+        # its title, as MOTION and the rest have theirs (09-12-2026: "metti
+        # vicino export: con lo stesso font di MOTION"); sectionTitle shifts by
+        # the column, which the bar does not have
+        self.sectionTitle("hdExport", x - self.colOff, y + 8, "EXPORT", 70)
+        x += int(textWidth("EXPORT", uiFont(10, NSFontWeightBold))) + 18
+        width = int(textWidth("MP4", uiFont(12, NSFontWeightSemibold))) + 36
+        self.pill("mp4", x, y, width, 30, "MP4", self.exportMP4,
                   fill=ACCENT, colour=NSColor.whiteColor(),
                   weight=NSFontWeightSemibold)
         x += width + 10
@@ -6301,7 +6306,7 @@ class KINOMAT(object):
                 pass
         # the buttons stay live: a dead button cannot say why it is dead, and
         # it is the click itself that opens the sheet
-        for button in (self.w.gif, self.w.mp4, self.w.png):
+        for button in (self.w.gif, self.w.mp4, self.w.png, self.w.html):
             button.enable(True)
         self.paintLoopMenu()
 
