@@ -1,14 +1,14 @@
 # 🎥 Kinomat
 
-**Version 1.18** — for Glyphs 3 and 4, macOS 10.15 or later.
+**Version 1.19** — for Glyphs 3 and 4, macOS 10.15 or later.
 
 By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
-A plugin for the [Glyphs font editor](https://glyphsapp.com/) that turns your variable font into a short animation. Type a word, choose which axes move and between which values, and export it as **MP4**, **GIF** or **PNG sequence** — ready for Instagram, a specimen or a presentation. It always shows the font as it really exports, so you can watch your design in motion while you are still working on it.
+A plugin for the [Glyphs font editor](https://glyphsapp.com/) that turns your variable font into a short animation. Type a word, choose which axes move and between which values, and export it as **MP4**, **GIF**, **PNG sequence** or **HTML** — ready for Instagram, a specimen, a presentation or a website. It always shows the font as it really exports, so you can watch your design in motion while you are still working on it.
 
 **[Read the manual →](https://resistenza.es/glyphs/kinomat.html)**
 
-<img src="Kinomat.png" alt="The Kinomat 1.18 panel: the settings on the left, a K in Squadra on a blue stage, and one lane per axis underneath, Width and Weight moving." title="Kinomat screenshot" width="720">
+<img src="Kinomat.png" alt="The Kinomat panel: the settings on the left, a K in Squadra on a blue stage, and one lane per axis underneath, Width and Weight moving." title="Kinomat screenshot" width="720">
 
 **Exporting the film needs the Pro version.** Everything else is the demo, and the demo is the whole panel. One payment, no subscription: **[get the key — €19](https://buy.stripe.com/5kQ5kD5SX38m19New9eQM05)**. The same key opens the tools at [resistenza.es/tools](https://resistenza.es/tools/).
 
@@ -105,13 +105,17 @@ A document with axes films its **variable font export** from *Font Info ▸ Expo
 | `Show Sliders` | draws the lanes in the film itself. With it on, each lane gets a **Hide** box to leave its own slider out |
 | `Instances` | the moving axes stop on the font's named instances on the way — Regular, Bold… — 0.4 s on each, a quarter of a second at least for every move. When the Duration leaves too little time the cycle grows, and the line beside the lanes says how long it runs |
 
-**THE BAR** — `Export MP4`, `GIF`, `PNG sequence`. *Pro.*
+**THE BAR** — `Export MP4`, `GIF`, `PNG sequence`, `HTML`. *Pro.*
 
-Beside them, how large the film comes out — **1×** the canvas, 1.5×, 2× — and the codec: **H.264**, which plays everywhere, or **HEVC**, a finer edge on coloured letters and a film that plays on Apple's machines and nowhere else. The status line says what was written, how large, and in which of the two.
+**HTML** writes a folder named as you choose, with the page inside and a `fonts/` folder holding the variable font. The page plays the film in the font itself, frame by frame as Kinomat set it: the letters stay text, sharp at any size, and the page weighs a few kilobytes where a film weighs megabytes. It fills the browser window and loops; a click pauses it. Keep the folder together when you move it. A backdrop goes in `images/` beside the font; a video backdrop comes out as its first frame. Fonts travel with the page, so share it only where the licence allows.
+
+Beside them, how large the film comes out — **1×** the canvas, 1.5×, 2× — and the codec: **H.264**, which plays everywhere, or **HEVC**, a finer edge on coloured letters and a film that plays on Apple's machines and nowhere else. The status line says what was written, how large, and in which of the two. When a newer Kinomat is out, an orange **Kinomat 1.xx is out ↗** appears in the bar: update in *Window ▸ Plugin Manager*, or click it for this page.
 
 ### Requirements
 
 Glyphs 3 or Glyphs 4, macOS 10.15 or later. MP4 and GIF are written by the system's own encoders, so nothing else has to be installed.
+
+The preview plays while the panel is the window in front, and waits where it was when you work elsewhere, so Kinomat costs nothing in the background.
 
 ### License
 

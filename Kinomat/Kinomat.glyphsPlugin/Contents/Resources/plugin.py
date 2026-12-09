@@ -16,6 +16,7 @@ import time
 import struct
 import base64
 import tempfile
+import shutil
 
 import objc
 from AppKit import (NSColor, NSImage, NSTimer, NSColorSpace,
@@ -147,6 +148,13 @@ INSTALL_DEFAULT = "com.rsztype.Kinomat.installID"
 BUY_URL = "https://buy.stripe.com/5kQ5kD5SX38m19New9eQM05"
 TOOLS_URL = "https://resistenza.es/tools"
 MANUAL_URL = "https://resistenza.es/glyphs/kinomat.html"
+# where a newer Kinomat is announced: the version in the bundle on GitHub,
+# which is what the Plugin Manager installs (09-12-2026: "metti se c'è una
+# nuova versione")
+LATEST_URL = ("https://raw.githubusercontent.com/rsztype/Plugins/main/"
+              "Kinomat/Kinomat.glyphsPlugin/Contents/Info.plist")
+PLUGIN_PAGE = "https://github.com/rsztype/Plugins/tree/main/Kinomat"
+LATEST = {"version": None, "asked": False}
 
 
 def bundleVersion():
@@ -210,6 +218,57 @@ def verifyKey(key):
         return bool(answer.get("ok")), str(answer.get("name") or "")
     except Exception as error:
         return None, str(error)
+
+
+def versionKey(text):
+    """1.19 as (1, 19), so 1.9 < 1.19 < 1.20; None when it is not a version."""
+    try:
+        return tuple(int(part) for part in str(text).strip().split("."))
+    except ValueError:
+        return None
+
+
+def isNewer(latest, current):
+    a, b = versionKey(latest), versionKey(current)
+    return bool(a and b and a > b)
+
+
+def askLatest(then):
+    """
+    The version on GitHub, read in the background once per Glyphs session;
+    then(version) is called on the main thread when it is known. Never
+    waits, never complains: offline, the panel just says nothing.
+    """
+    if LATEST["asked"]:
+        if LATEST["version"]:
+            then(LATEST["version"])
+        return
+    LATEST["asked"] = True
+    try:
+        import threading
+        import plistlib
+        from Foundation import NSOperationQueue
+
+        def fetch():
+            try:
+                with objc.autorelease_pool():
+                    data = NSData.dataWithContentsOfURL_(
+                        NSURL.URLWithString_(LATEST_URL))
+                    if data is None:
+                        return
+                    version = plistlib.loads(bytes(data)).get(
+                        "CFBundleShortVersionString")
+                if versionKey(version):
+                    LATEST["version"] = str(version)
+                    NSOperationQueue.mainQueue().addOperationWithBlock_(
+                        lambda: then(LATEST["version"]))
+            except Exception:
+                pass
+        worker = threading.Thread(target=fetch)
+        worker.daemon = True
+        worker.start()
+    except Exception:
+        pass
 
 
 def trackUse(event):
@@ -545,6 +604,16 @@ def cgColorFromNSColor(color):
             Quartz.CGColorSpaceCreateWithName(Quartz.kCGColorSpaceSRGB), parts)
 
 
+def hexFromCGColor(color):
+    """#RRGGBB of a CGColor in sRGB, or None: what the HTML export writes.
+    Through NSColor: CGColorGetComponents hands PyObjC a bare pointer, and
+    walking it crashes."""
+    if color is None:
+        return None
+    ns = NSColor.colorWithCGColor_(color)
+    return hexFromNSColor(ns) if ns is not None else None
+
+
 def _line(txt, ctfont, color, kern=0.0, colourAt=None, base=0):
     """A line of text, ready to draw. colourAt holds the letters that have a
     colour of their own, by where they stand in the whole text; base is where
@@ -802,8 +871,13 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
                 backdrop=None, zoom=1.0, turn=0.0, bright=0.0, contrast=0.0,
                 ink=None, features=None, textTurn=0.0, outlines=False,
                 letterColours=None, starts=None, hits=None, ghosts=None,
-                opacity=1.0, pieceAt=None):
+                opacity=1.0, pieceAt=None, record=None):
     """A frame of the film, as a CGImage.
+
+    record, a dict, is filled with what the frame is made of, for the HTML
+    export: "pieces", each piece of text where CoreText set it, at its own
+    size and axes; "sliders"; and what holds for the whole frame. With
+    record["bare"] the frame is the paper and the backdrop alone.
 
     letterColours: the letters with a colour of their own, as CGColors keyed
     by where they stand in the text; starts: where each line starts in it.
@@ -824,9 +898,9 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
     if backdrop is not None:
         drawCover(ctx, w, h, backdrop, zoom, turn, bright, contrast)
 
-    def drawText(progress, lines, hits, letterColours, starts):
+    def drawText(progress, lines, hits, letterColours, starts, layer=1.0):
         """The text at that point of the cycle: the frame itself, or one of
-        its ghosts."""
+        its ghosts. layer: how much of it shows, for the record."""
         # A static font's Size lane grows a whole line from its middle, so the
         # block is measured at the size it has now. Pieces grow from the line they
         # stand on instead, and the block keeps its place while they do.
@@ -919,7 +993,8 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
                                         features),
                              fgColor, kern, letterColours, base)
                 wid = CoreText.CTLineGetTypographicBounds(line, None, None, None)[0]
-                drawn.append((line, wid, piece, base))
+                drawn.append((line, wid, piece, base, size * scale,
+                              variations, kern))
                 base += len(piece)
                 total += wid
             total -= kern           # the space after the last glyph of the line
@@ -931,7 +1006,17 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
                 x = w - margin - total
             else:
                 x = (w - total) / 2.0
-            for line, wid, piece, first in drawn:
+            for line, wid, piece, first, body, variations, kern in drawn:
+                if record is not None:
+                    record["pieces"].append({
+                        "x": x, "y": y, "size": body, "kern": kern,
+                        "axes": dict((k, v) for k, v in variations.items()
+                                     if not isinstance(k, str)),
+                        "text": piece, "first": first,
+                        "colours": [hexFromCGColor(letterColours.get(first + j))
+                                    if letterColours else None
+                                    for j in range(len(piece))],
+                        "alpha": layer})
                 if hits is not None and starts is not None:
                     # each letter's box: across, from where it starts in the line
                     # to where the next one does; up, the line's own ascent and
@@ -971,11 +1056,17 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
     # ghost is the text drawn whole at its own moment, with the context's
     # alpha turned down; it is never where a click lands.
     opacity = min(1.0, max(0.0, float(opacity)))
+    if record is not None:
+        record.update(pieces=[], sliders=list(sliders or ()), angle=float(textTurn or 0.0),
+                      outlines=bool(outlines), opacity=opacity,
+                      bg=hexFromCGColor(bgColor), fg=hexFromCGColor(fgColor))
+        if record.get("bare"):
+            return Quartz.CGBitmapContextCreateImage(ctx)
     for ghostAt, ghostLines, alpha in (ghosts or ()):
         Quartz.CGContextSaveGState(ctx)
         Quartz.CGContextSetAlpha(ctx, alpha * opacity)
         drawText(ghostAt, ghostLines, None, letterColours,
-                 starts if ghostLines is lines else None)
+                 starts if ghostLines is lines else None, alpha)
         Quartz.CGContextRestoreGState(ctx)
     # Opacity: the text see-through as one piece. Drawn into a layer of its
     # own and laid down at that alpha, so where two letters overlap — a tight
@@ -1467,6 +1558,31 @@ def writePNG(path, image):
         raise Exception("Can't write %s." % os.path.basename(path))
     Quartz.CGImageDestinationAddImage(dest, image, None)
     return Quartz.CGImageDestinationFinalize(dest)
+
+
+def writeJPEG(path, image, quality=0.9):
+    """A still as a JPEG: the backdrop of the HTML export."""
+    url = NSURL.fileURLWithPath_(path)
+    dest = Quartz.CGImageDestinationCreateWithURL(url, "public.jpeg", 1, None)
+    if dest is None:
+        raise Exception("Can't write %s." % os.path.basename(path))
+    Quartz.CGImageDestinationAddImage(
+        dest, image, {Quartz.kCGImageDestinationLossyCompressionQuality: quality})
+    return Quartz.CGImageDestinationFinalize(dest)
+
+
+def htmlWriter():
+    """kinomat_html, the page writer, from beside this file. Loaded by its
+    path rather than imported by name: Glyphs and the tests each load
+    plugin.py their own way, and a module called the same in another plug-in
+    must never be taken for it."""
+    import importlib.util
+    here = os.path.dirname(os.path.abspath(__file__))
+    spec = importlib.util.spec_from_file_location(
+        "kinomat_html", os.path.join(here, "kinomat_html.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def writeMP4(path, images, fps, w, h, wantHEVC=False):
@@ -2143,6 +2259,39 @@ def cachedFont(font, master=None, needed=None, setting=None):
     return path, kept
 
 
+# Better VF Export (mekkablue) shows every exported variable font in the
+# Finder; Kinomat's own font, made in its cache each time the panel opens, is
+# not an export to show (09-12-2026: "lancio kinomat e mi apre anche una
+# cartella con il font variabile esportato"). Its switch is turned off for that
+# export and put back as it was.
+REVEAL_PREFS = ("com.mekkablue.BetterVFExport.openInFinder",)
+
+
+class quietReveal(object):
+    """With this, no other plug-in shows Kinomat's cache font in the Finder."""
+
+    def __enter__(self):
+        self.saved = []
+        for key in REVEAL_PREFS:
+            try:
+                self.saved.append((key, Glyphs.defaults[key]))
+                Glyphs.defaults[key] = False
+            except Exception:
+                pass
+        return self
+
+    def __exit__(self, *trouble):
+        for key, value in self.saved:
+            try:
+                if value is None:
+                    del Glyphs.defaults[key]
+                else:
+                    Glyphs.defaults[key] = value
+            except Exception:
+                pass
+        return False
+
+
 def _generate(font, folder, master=None, keep=None, setting=None, disable=None):
     """One export attempt. Returns (path, error). Nothing about the document is
     touched: an earlier version lent private-use codepoints to the glyphs that
@@ -2208,10 +2357,11 @@ def _generate(font, folder, master=None, keep=None, setting=None, disable=None):
     # On a variable instance the format is forced to variable TrueType.
     error = None
     try:
-        try:
-            error = instance.generate(format=TTF_FORMAT, fontPath=folder, autoHint=False)
-        except TypeError:
-            error = instance.generate(TTF_FORMAT, folder, False)
+        with quietReveal():
+            try:
+                error = instance.generate(format=TTF_FORMAT, fontPath=folder, autoHint=False)
+            except TypeError:
+                error = instance.generate(TTF_FORMAT, folder, False)
     except Exception as trouble:
         error = str(trouble)
     finally:
@@ -3255,10 +3405,12 @@ class KINOMAT(object):
                 else "variable font")
         shown = what if self.kept is None or needed is None else (
             "%d of %d glyphs" % (len(self.kept), needed[2]))
-        note = "Opened in %.1f s \u00b7 %s %s in %.1f s" % (
+        timing = "Opened in %.1f s \u00b7 %s %s in %.1f s" % (
             time.time() - started, shown, how, ready - started)
+        # the timing goes to the Macro output only (09-12-2026: "togli questo")
+        note = ""
         print("Kinomat %s \u2014 %s \u00b7 panel in %.1f s%s" % (
-            VERSION or "?", note, time.time() - ready,
+            VERSION or "?", timing, time.time() - ready,
             "" if shown == what else " (%s)" % what))
         if getattr(self, "noVariableExport", False):
             note = ("No variable export in Font Info \u25b8 Exports \u00b7 "
@@ -3269,6 +3421,7 @@ class KINOMAT(object):
         elif leftOut or leftMasters:
             note = leftOutNote(leftOut, leftMasters)
         self.w.status.set(note)
+        askLatest(lambda latest: None if self.closed else self.paintUpdate(latest))
 
     # -- window --------------------------------------------------------------
 
@@ -4193,7 +4346,8 @@ class KINOMAT(object):
                   weight=NSFontWeightSemibold)
         x += width + 10
         for name, title, action in (("gif", "GIF", self.exportGIF),
-                                    ("png", "PNG sequence", self.exportPNG)):
+                                    ("png", "PNG sequence", self.exportPNG),
+                                    ("html", "HTML", self.exportHTML)):
             width = int(textWidth(title, uiFont(12, NSFontWeightMedium))) + 28
             self.pill(name, x, y, width, 30, title, action, fill=SURF_FIELD,
                       border=LINE_FIELD, colour=INK_BUTTON,
@@ -4226,6 +4380,16 @@ class KINOMAT(object):
             "edge on coloured letters and plays on Macs, iPhones and Safari, "
             "and nowhere else.")
         self.paintCodec()
+
+        # a newer Kinomat on GitHub: shown only when there is one
+        x += 62 + 10
+        self.pill("updatePill", x, y, 170, 30, "", self.openPluginPage,
+                  fill=ACCENT_TINT, border=ACCENT, colour=ACCENT_TEXT,
+                  weight=NSFontWeightSemibold)
+        self.w.updatePill.getNSButton().setToolTip_(
+            "A newer Kinomat is out. Update it in Window \u25b8 Plugin Manager, "
+            "or click for the page on GitHub.")
+        self.paintUpdate()
 
         # 26-11 "metti un bottone con un ? che link al manuale", at last "nella
         # barra sotto nell'angolo estremo a destra in basso"
@@ -5116,7 +5280,8 @@ class KINOMAT(object):
         # rounded back onto the one before: every glyph the same count of frames
         return frames[min(len(frames) - 1, max(0, int(phase * len(frames) + 1e-6)))]
 
-    def renderAt(self, progress, w, h, size, at=None, phase=None, hits=None):
+    def renderAt(self, progress, w, h, size, at=None, phase=None, hits=None,
+                 record=None):
         """A frame at that point of the cycle; at is its time in the film, in
         seconds, which a video backdrop takes its picture from."""
         c = self.cfg
@@ -5195,7 +5360,8 @@ class KINOMAT(object):
                            c.get("outlines", False),
                            c.get("letterColours"), starts, hits, ghosts,
                            c.get("opacity", 1.0),
-                           self.shuffleValues if c.get("shuffle") else None)
+                           self.shuffleValues if c.get("shuffle") else None,
+                           record)
 
     # -- preview -------------------------------------------------------------
 
@@ -5256,6 +5422,12 @@ class KINOMAT(object):
         # the clock on the wall, not the count of frames drawn: a frame that
         # takes too long is skipped, and the film keeps its own time instead of
         # slowing down with the drawing.
+        if not self.onScreen():
+            # the panel in the background: no frame is drawn, and the film
+            # waits where it was (09-12-2026, half a core spent on a panel
+            # nobody was looking at)
+            self.lastTick = None
+            return
         now = time.time()
         step = min(0.25, max(0.0, now - (self.lastTick or now - 1.0 / self.previewFPS())))
         self.lastTick = now
@@ -5270,6 +5442,18 @@ class KINOMAT(object):
             else:
                 self.phase -= 1.0
         self.drawPreview()
+
+    def onScreen(self):
+        """Whether the panel is the window being worked in. In the background
+        — behind Glyphs' own windows, another app in front, in the Dock —
+        the preview waits (09-12-2026: "quando è in secondo piano")."""
+        try:
+            window = self.w.getNSWindow()
+        except Exception:
+            return True
+        if window is None:
+            return True
+        return bool(window.isKeyWindow() and not window.isMiniaturized())
 
     def startTimer(self):
         self.stopTimer()
@@ -6053,6 +6237,24 @@ class KINOMAT(object):
         """The tools page, for reading rather than buying."""
         self.openPage(TOOLS_URL)
 
+    def openPluginPage(self, sender=None):
+        self.openPage(PLUGIN_PAGE)
+
+    def paintUpdate(self, latest=None):
+        """The update pill: there with the new version's number when GitHub
+        has a newer one than this, out of sight otherwise."""
+        try:
+            control = self.w.updatePill
+        except Exception:
+            return
+        latest = latest or LATEST["version"]
+        newer = isNewer(latest, VERSION)
+        if newer:
+            self.paintPill(control, "Kinomat %s is out \u2197" % latest,
+                           fill=ACCENT_TINT, border=ACCENT, colour=ACCENT_TEXT,
+                           weight=NSFontWeightSemibold)
+        control.getNSButton().setHidden_(not newer)
+
     def openManual(self, sender=None):
         """The "?" by PROJECT: the manual on the web."""
         self.openPage(MANUAL_URL)
@@ -6458,6 +6660,86 @@ class KINOMAT(object):
             self.endExport(wasPlaying)
         self.w.status.set("Saved · %d frames · %s" % (written, stem))
         trackUse("png")
+
+    def htmlFrames(self):
+        """Every frame of the cycle as renderFrame records it, at the canvas
+        size: what the HTML export writes down."""
+        self.syncConfig()
+        cw, ch = self.cfg["canvas"]
+        size, n, fps = self.cfg["size"], self.frameCount(), float(self.fps())
+
+        def frames():
+            for k in range(n):
+                record = {}
+                with objc.autorelease_pool():
+                    self.renderAt(self.progressAt(k / float(n)), cw, ch, size,
+                                  at=k / fps, phase=k / float(n), record=record)
+                yield record
+        return frames(), cw, ch
+
+    def htmlBackdrop(self, folder):
+        """The backdrop as a JPEG in folder, or None: the first frame of a
+        video, which a page shows as a still."""
+        if self.backdrop is None:
+            return None
+        cw, ch = self.cfg["canvas"]
+        image = self.renderAt(0.0, cw * 2, ch * 2, self.cfg["size"] * 2,
+                              at=0.0, phase=0.0, record={"bare": True})
+        path = os.path.join(folder, "backdrop.jpg")
+        writeJPEG(path, image)
+        return path
+
+    def exportHTML(self, sender=None):
+        """The film as a web page that plays it in the font itself: the page,
+        and the variable font in a folder beside it."""
+        if self.exporting or self.blockedWithoutPro(self.exportHTML):
+            return
+        if not self.vfPath or not os.path.exists(self.vfPath):
+            Message("Kinomat", "The font is not ready yet.")
+            return
+        chosen = putFile(fileTypes=["html"], fileName=self.defaultName() + ".html",
+                         title="Export HTML")
+        if not chosen:
+            return
+        # one folder that travels whole: the page, and fonts/ beside it inside
+        stem = os.path.splitext(os.path.basename(chosen))[0]
+        folder = os.path.join(os.path.dirname(chosen), stem)
+        path = os.path.join(folder, stem + ".html")
+        wasPlaying = self.playing
+        self.stopTimer()
+        self.beginExport()
+        scratch = tempfile.mkdtemp(prefix="kinomat-html-")
+        try:
+            if not os.path.isdir(folder):
+                os.makedirs(folder)
+            frames, cw, ch = self.htmlFrames()
+            recorded = list(self.trackedFrames(frames, self.frameCount()))
+            tags = dict((ax["id"], ax["tag"]) for ax in self.axes)
+            written = htmlWriter().writePage(
+                path, recorded, cw, ch, self.fps(), self.vfPath,
+                lambda ident: tags.get(ident) or
+                struct.pack(">I", ident).decode("mac_roman"),
+                features=self.cfg.get("features"),
+                backdropPath=self.htmlBackdrop(scratch),
+                sliderLayout=(SLIDER_ROW, SLIDER_WIDTH, SLIDER_BOTTOM),
+                version=VERSION, title=self.defaultName())
+        except ExportCancelled:
+            removeQuietly(path)
+            return
+        except Exception as e:
+            self.w.status.set("Export failed")
+            Message("Kinomat", "HTML export failed:\n%s" % e)
+            return
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+            self.endExport(wasPlaying)
+        kb = sum(os.path.getsize(p) for p in written) / 1024.0
+        note = ""
+        if self.backdrop is not None and getattr(self.backdrop, "moving", False):
+            note = " · video kept as a still"
+        self.w.status.set("Saved · %s/ (page + fonts) · %d KB%s"
+                          % (stem, kb, note))
+        trackUse("html")
 
     # -- the backdrop -----------------------------------------------------------
 
