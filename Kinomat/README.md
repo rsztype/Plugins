@@ -22,9 +22,9 @@ A plugin for the [Glyphs font editor](https://glyphsapp.com/) that turns your va
 
 ### Video
 
-<a href="https://www.youtube.com/watch?v=rrV5TGCO6uc"><img src="Kinomat-video.jpg" alt="Introducing Kinomat 1.18 — the video, on YouTube" title="Introducing Kinomat 1.18 — watch on YouTube" width="720"></a>
+<a href="https://www.youtube.com/watch?v=QsPoWEuus3g"><img src="Kinomat-video.jpg?v=2" alt="Kinomat v1.18 — Plugin for Glyphs — the video, on YouTube" title="Kinomat v1.18 — Plugin for Glyphs — watch on YouTube" width="720"></a>
 
-*Introducing Kinomat 1.18* — [watch on YouTube ↗](https://www.youtube.com/watch?v=rrV5TGCO6uc)
+*Kinomat v1.18 — Plugin for Glyphs* — [watch on YouTube ↗](https://www.youtube.com/watch?v=QsPoWEuus3g)
 
 ### Installation
 
