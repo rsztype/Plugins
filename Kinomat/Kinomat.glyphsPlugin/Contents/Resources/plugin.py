@@ -158,6 +158,9 @@ LATEST = {"version": None, "asked": 0.0}
 # asked again after this long: Glyphs stays open for days (09-12-2026: "non
 # lo vedo update" — asked once per session, a release came out after it)
 LATEST_AGAIN = 3600.0
+# the whole sentence on the pill (09-12-2026: "A newer Kinomat is out. Update
+# it in Window ▸ Plugin Manager")
+UPDATE_TEXT = "A newer Kinomat is out. Update it in Window \u25b8 Plugin Manager"
 
 
 def bundleVersion():
@@ -4398,12 +4401,13 @@ class KINOMAT(object):
 
         # a newer Kinomat on GitHub: shown only when there is one
         x += 62 + 10
-        self.pill("updatePill", x, y, 170, 30, "", self.openPluginPage,
+        self.pill("updatePill", x, y,
+                  int(textWidth(UPDATE_TEXT, uiFont(12, NSFontWeightSemibold))) + 28,
+                  30, "", self.openPluginPage,
                   fill=ACCENT_TINT, border=ACCENT, colour=ACCENT_TEXT,
                   weight=NSFontWeightSemibold)
         self.w.updatePill.getNSButton().setToolTip_(
-            "A newer Kinomat is out. Update it in Window \u25b8 Plugin Manager, "
-            "or click for the page on GitHub.")
+            "Click for Kinomat's page on GitHub.")
         self.paintUpdate()
 
         # 26-11 "metti un bottone con un ? che link al manuale", at last "nella
@@ -6265,7 +6269,9 @@ class KINOMAT(object):
         latest = latest or LATEST["version"]
         newer = isNewer(latest, VERSION)
         if newer:
-            self.paintPill(control, "Kinomat %s is out \u2197" % latest,
+            control.getNSButton().setToolTip_(
+                "Kinomat %s is out. Click for its page on GitHub." % latest)
+            self.paintPill(control, UPDATE_TEXT,
                            fill=ACCENT_TINT, border=ACCENT, colour=ACCENT_TEXT,
                            weight=NSFontWeightSemibold)
         control.getNSButton().setHidden_(not newer)
