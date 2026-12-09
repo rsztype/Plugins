@@ -158,9 +158,9 @@ LATEST = {"version": None, "asked": 0.0}
 # asked again after this long: Glyphs stays open for days (09-12-2026: "non
 # lo vedo update" — asked once per session, a release came out after it)
 LATEST_AGAIN = 3600.0
-# the whole sentence on the pill (09-12-2026: "A newer Kinomat is out. Update
-# it in Window ▸ Plugin Manager")
-UPDATE_TEXT = "A newer Kinomat is out. Update it in Window \u25b8 Plugin Manager"
+# the pill (09-12-2026: "metterei Update Kinomat + freccia"); the sentence
+# goes in its tooltip
+UPDATE_TEXT = "Update Kinomat \u2197"
 
 
 def bundleVersion():
@@ -4407,7 +4407,7 @@ class KINOMAT(object):
                   fill=ACCENT_TINT, border=ACCENT, colour=ACCENT_TEXT,
                   weight=NSFontWeightSemibold)
         self.w.updatePill.getNSButton().setToolTip_(
-            "Click for Kinomat's page on GitHub.")
+            "A newer Kinomat is out. Update it in Window \u25b8 Plugin Manager.")
         self.paintUpdate()
 
         # 26-11 "metti un bottone con un ? che link al manuale", at last "nella
@@ -6270,7 +6270,8 @@ class KINOMAT(object):
         newer = isNewer(latest, VERSION)
         if newer:
             control.getNSButton().setToolTip_(
-                "Kinomat %s is out. Click for its page on GitHub." % latest)
+                "Kinomat %s is out. Update it in Window \u25b8 Plugin Manager, "
+                "or click for its page on GitHub." % latest)
             self.paintPill(control, UPDATE_TEXT,
                            fill=ACCENT_TINT, border=ACCENT, colour=ACCENT_TEXT,
                            weight=NSFontWeightSemibold)
