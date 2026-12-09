@@ -8,7 +8,7 @@ A plugin for the [Glyphs font editor](https://glyphsapp.com/) that turns your va
 
 **[Read the manual →](https://resistenza.es/glyphs/kinomat.html)**
 
-<img src="Kinomat.png" alt="The Kinomat panel: the settings on the left, a K in Squadra on a blue stage, and one lane per axis underneath, Width and Weight moving." title="Kinomat screenshot" width="720">
+<img src="Kinomat.png?v=119" alt="The Kinomat panel: the settings on the left, a K in Squadra on a blue stage, and one lane per axis underneath, Width and Weight moving." title="Kinomat screenshot" width="720">
 
 **Exporting the film needs the Pro version.** Everything else is the demo, and the demo is the whole panel. One payment, no subscription: **[get the key — €19](https://buy.stripe.com/5kQ5kD5SX38m19New9eQM05)**. The same key opens the tools at [resistenza.es/tools](https://resistenza.es/tools/).
 
