@@ -2732,6 +2732,7 @@ WIN_MAX_W = 1440                     # on a large screen it stops growing here
 WIN_MIN_W = SIDE_W + 520             # and the stage is never narrower than this
 CANVAS_MAX_W, CANVAS_MAX_H = 1400, 1000
 CANVAS_MARGIN = 6                    # air around the picture in the stage
+STAGE_HINT_H = 16                    # the strip under it, for "Click a letter…"
 ZOOM_MIN = 0.75                      # the corner takes the panel down to this much
                                      # of the size it opens at, and no smaller
 UI_SCALE = 0.8                       # the whole panel is laid out at full size
@@ -4154,11 +4155,13 @@ class KINOMAT(object):
         self.colOff = 0
 
         # ---------------- the stage ------------------------------------------
-        self.previewArea = (stageX + 6, 6, stageW - 12, stageH - 12)
+        # the picture keeps clear of a strip at the foot of the stage, where the
+        # hint stands (09-12-2026: "Click a letter to colour it")
+        self.previewArea = (stageX + 6, 6, stageW - 12, stageH - 12 - STAGE_HINT_H)
         # the picture fills the stage it is given, up to the cap: drawing it
         # larger than that costs more than it shows
         self.canvasMax = (min(CANVAS_MAX_W, stageW - CANVAS_MARGIN * 2),
-                          min(CANVAS_MAX_H, stageH - CANVAS_MARGIN * 2))
+                          min(CANVAS_MAX_H, stageH - CANVAS_MARGIN * 2 - STAGE_HINT_H))
         self.previewFitted = None
         self.w.preview = vanilla.ImageView((stageX + 6, 6, stageW - 12,
                                             stageH - 12), scale="proportional")
@@ -4170,6 +4173,9 @@ class KINOMAT(object):
         self.w.preview.getNSImageView().addSubview_(clicks)
         self.w.preview.getNSImageView().setToolTip_(
             "Click a letter to give it a colour of its own")
+        self.caption("stageHint", stageX + 6, stageH - 6 - STAGE_HINT_H + 2,
+                     stageW - 12, "Click a letter to colour it", INK_FAINT, 10,
+                     align=NSTextAlignmentRight, height=14)
 
         # ---------------- transport ------------------------------------------
         laneX = COL_W + ZONE_PAD          # MOTION stands to the left of them
