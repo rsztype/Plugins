@@ -427,6 +427,10 @@ class RSZHistoryListView(NSView):
 	def isFlipped(self):
 		return True
 
+	def mouseDownCanMoveWindow(self):
+		# a click in the glass of the sidebar must reach the list, not start a window drag
+		return False
+
 	def acceptsFirstResponder(self):
 		return True
 
@@ -487,6 +491,9 @@ class RSZHistoryBarView(NSView):
 
 	def isFlipped(self):
 		return True
+
+	def mouseDownCanMoveWindow(self):
+		return False
 
 	def acceptsFirstMouse_(self, event):
 		return True
@@ -777,11 +784,12 @@ class HistoryPanel(object):
 		W = bounds.size.width
 		if W < 240:
 			return None
-		return NSMakeRect(W - 164, 5, 62, 20)
+		return NSMakeRect(W - 134, 5, 62, 20)
 
 	def barButtons(self, bounds):
 		W = bounds.size.width
-		return (NSMakeRect(W - 94, 3, 26, 24), NSMakeRect(W - 64, 3, 26, 24), NSMakeRect(W - 34, 3, 26, 24))
+		# 0.85: the "new layer" button is gone from the bar; the same is in the menus (☰ and the row's)
+		return (NSMakeRect(W - 64, 3, 26, 24), NSMakeRect(W - 34, 3, 26, 24))
 
 	def drawBar(self, view, bounds, header):
 		pal = palette(view)
@@ -800,9 +808,8 @@ class HistoryPanel(object):
 			return
 		count = len(self.h.states) if self.h else 0
 		drawText("%d state%s" % (count, "" if count == 1 else "s"), 10, 8, 10, pal["dim"])
-		new, cam, trash = self.barButtons(bounds)
+		cam, trash = self.barButtons(bounds)
 		on = pal["icon"] if self.h else pal["iconOff"]
-		newLayerIcon(new, on)
 		cameraIcon(cam, on)
 		trashIcon(trash, pal["icon"] if self.canDelete() else pal["iconOff"])
 		pa = self.purgeAllButton(bounds)
@@ -875,10 +882,8 @@ class HistoryPanel(object):
 			return
 		if self.h is None:
 			return
-		new, cam, trash = self.barButtons(bounds)
-		if new.origin.x <= p.x < new.origin.x + new.size.width:
-			self.newLayer(self.selected())
-		elif cam.origin.x <= p.x < cam.origin.x + cam.size.width:
+		cam, trash = self.barButtons(bounds)
+		if cam.origin.x <= p.x < cam.origin.x + cam.size.width:
 			self.newSnapshot()
 		elif trash.origin.x <= p.x < trash.origin.x + trash.size.width:
 			self.trash()

@@ -1,12 +1,12 @@
 # 🕘 Glyphstory
 
-**Version 0.84** — for Glyphs 4, macOS 10.15 or later.
+**Version 0.85** — for Glyphs 4, macOS 10.15 or later.
 
 By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
 **Glyphstory** (formerly *History*) is a plugin for the [Glyphs font editor](https://glyphsapp.com/): Photoshop's History panel, for the glyph you are drawing. Every change to the layer in front becomes a state with a name — *Move Nodes*, *Add Path*, *Delete Corner* — and a small picture of the glyph as it was.
 
-<img src="Glyphstory.png" alt="The Glyphstory panel in Glyphs for the glyph a: a list of states with small pictures — Open, Nudge, Delete Corner, Move Anchor, Move Nodes and more — and Purge All, new layer, snapshot and delete buttons at the bottom." title="Glyphstory screenshot" width="305">
+<img src="Glyphstory.png" alt="The Glyphstory panel in Glyphs for the glyph a: a list of states with small pictures — Open, Nudge, Delete Corner, Move Anchor, Move Nodes and more — and Purge All, snapshot and delete buttons at the bottom." title="Glyphstory screenshot" width="305">
 
 ### Installation
 
@@ -19,7 +19,7 @@ By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 - **Go back:** click a state and the layer returns to it. The states after it turn grey and stay until you do something new, as in Photoshop. Glyphs' own Undo and Redo move along the same list.
 - **See an old outline:** hover a state and its outline shows in orange behind the glyph; click the eye column to keep it there while you draw.
 - **History Brush:** right-click a state, *Restore Selected Nodes*, and only the selected nodes go back to where they were.
-- **Snapshots:** the first one is the layer as Glyphstory first saw it; the camera button adds one. The first button makes a new layer from the state, the trash can deletes.
+- **Snapshots:** the first one is the layer as Glyphstory first saw it; the camera button adds one, the trash can deletes. A new layer from a state is in the menus (☰ and right-click on a state).
 - **More** in the ☰ menu: step forward and back, copy a state to the background, clear and purge, and the options — how many states to keep, non-linear history, merging nudges into one state.
 
 ### Kept on disk
