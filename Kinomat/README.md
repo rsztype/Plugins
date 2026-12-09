@@ -10,12 +10,6 @@ A plugin for the [Glyphs font editor](https://glyphsapp.com/) that turns your va
 
 <img src="Kinomat.png" alt="The Kinomat 1.18 panel: the settings on the left, a K in Squadra on a blue stage, and one lane per axis underneath, Width and Weight moving." title="Kinomat screenshot" width="720">
 
-### Video
-
-<a href="https://www.youtube.com/watch?v=rrV5TGCO6uc"><img src="Kinomat-video.jpg" alt="Introducing Kinomat 1.18 — the video, on YouTube" title="Introducing Kinomat 1.18 — watch on YouTube" width="720"></a>
-
-*Introducing Kinomat 1.18* — [watch on YouTube ↗](https://www.youtube.com/watch?v=rrV5TGCO6uc)
-
 **Exporting the film needs the Pro version.** Everything else is the demo, and the demo is the whole panel. One payment, no subscription: **[get the key — €19](https://buy.stripe.com/5kQ5kD5SX38m19New9eQM05)**. The same key opens the tools at [resistenza.es/tools](https://resistenza.es/tools/).
 
 **Usage note.** Kinomat tells resistenza.es each time the panel opens and each time a film is exported: the event, a random number for this copy of the plugin, and the plugin and Glyphs versions. With a Pro key entered it also sends the key, so the use is linked to the purchase; without a key it stays anonymous. Nothing about your font is sent.
@@ -25,6 +19,12 @@ A plugin for the [Glyphs font editor](https://glyphsapp.com/) that turns your va
 <img src="Kinomat.gif" alt="A capital R in Industria Serif, widening and growing heavier over an orange photograph, back and forth." title="Kinomat — final result" width="320">
 
 [The MP4 it was written as](Kinomat.mp4) — 1080 × 1920, 30 fps.
+
+### Video
+
+<a href="https://www.youtube.com/watch?v=rrV5TGCO6uc"><img src="Kinomat-video.jpg" alt="Introducing Kinomat 1.18 — the video, on YouTube" title="Introducing Kinomat 1.18 — watch on YouTube" width="720"></a>
+
+*Introducing Kinomat 1.18* — [watch on YouTube ↗](https://www.youtube.com/watch?v=rrV5TGCO6uc)
 
 ### Installation
 
