@@ -18,7 +18,7 @@ A plugin for the [Glyphs font editor](https://glyphsapp.com/) that turns your va
 
 **[Introducing Kinomat 1.18 — watch on YouTube ▶](https://www.youtube.com/watch?v=rrV5TGCO6uc)**
 
-<img src="Kinomat.png" alt="The Kinomat panel: the settings on the left with the FONT Export row, a K in Industria Serif on a yellow stage, and one lane per axis underneath, Weight and Italic moving." title="Kinomat screenshot" width="720">
+<img src="Kinomat.png" alt="The Kinomat 1.18 panel: the settings on the left, a K in Squadra on a blue stage, and one lane per axis underneath, Width and Weight moving." title="Kinomat screenshot" width="720">
 
 ### Final result
 
