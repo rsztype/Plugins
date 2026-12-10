@@ -6,7 +6,7 @@ By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
 **Glyphstory** (formerly *History*) is a plugin for the [Glyphs font editor](https://glyphsapp.com/): Photoshop's History panel, for the glyph you are drawing. Every change to the layer in front becomes a state with a name — *Move Nodes*, *Add Path*, *Delete Corner* — and a small picture of the glyph as it was.
 
-<img src="Glyphstory.png?v=2" alt="The Glyphstory panel in Glyphs for the glyph a: the clock tab in the left sidebar of the Edit view: a list of states with small pictures — Open, Move Nodes, Width, Add Anchor — and Purge All, snapshot and delete buttons at the bottom." title="Glyphstory screenshot" width="250">
+<img src="Glyphstory-panel.png" alt="The Glyphstory panel in Glyphs for the glyph a: the clock tab in the left sidebar of the Edit view: a list of states with small pictures — Open, Move Nodes, Width, Add Anchor — and Purge All, snapshot and delete buttons at the bottom." title="Glyphstory screenshot" width="250">
 
 ### Installation
 
