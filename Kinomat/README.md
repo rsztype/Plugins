@@ -1,6 +1,6 @@
 # 🎥 Kinomat
 
-**Version 1.22** — for Glyphs 3 and 4, macOS 10.15 or later.
+**Version 1.23** — for Glyphs 3 and 4, macOS 10.15 or later.
 
 By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
@@ -8,11 +8,11 @@ A plugin for the [Glyphs font editor](https://glyphsapp.com/) that turns your va
 
 **[Read the manual →](https://resistenza.es/glyphs/kinomat.html)**
 
-<img src="Kinomat.png?v=122" alt="The Kinomat panel: the settings on the left, a K in Squadra on a blue stage, and one lane per axis underneath, Width and Weight moving." title="Kinomat screenshot" width="720">
+<img src="Kinomat.png?v=123" alt="The Kinomat panel: the settings on the left, a K in Squadra on a blue stage, and one lane per axis underneath, Width and Weight moving." title="Kinomat screenshot" width="720">
 
 **Exporting the film needs the Pro version.** Everything else is the demo, and the demo is the whole panel. One payment, no subscription: **[get the key — €19](https://buy.stripe.com/5kQ5kD5SX38m19New9eQM05)**. The same key opens the tools at [resistenza.es/tools](https://resistenza.es/tools/).
 
-**Usage note.** Kinomat tells resistenza.es each time the panel opens and each time a film is exported: the event, a random number for this copy of the plugin, and the plugin and Glyphs versions. With a Pro key entered it also sends the key, so the use is linked to the purchase; without a key it stays anonymous. Nothing about your font is sent.
+**Privacy.** Your fonts, text and media never leave your Mac. Kinomat sends a short usage note to resistenza.es — see [Privacy](#privacy).
 
 ### Final result
 
@@ -110,6 +110,20 @@ A document with axes films its **variable font export** from *Font Info ▸ Expo
 **HTML** writes a folder named as you choose, with the page inside and a `fonts/` folder holding the variable font. The page plays the film in the font itself, frame by frame as Kinomat set it: the letters stay text, sharp at any size, and the page weighs a few kilobytes where a film weighs megabytes. It fills the browser window and loops; a click pauses it. Keep the folder together when you move it. A backdrop goes in `images/` beside the font; a video backdrop comes out as its first frame. Fonts travel with the page, so share it only where the licence allows.
 
 Beside them, how large the film comes out — **1×** the canvas, 1.5×, 2× — and the codec: **H.264**, which plays everywhere, or **HEVC**, a finer edge on coloured letters and a film that plays on Apple's machines and nowhere else. The status line says what was written, how large, and in which of the two. When a newer Kinomat is out, an orange **Update Kinomat ↗** appears in the bar: update it in *Window ▸ Plugin Manager*, or click it for this page.
+
+### Privacy
+
+Everything Kinomat films — the font, the text, images and videos — stays on your Mac. The exports are written on your Mac too.
+
+Kinomat goes online for three things only:
+
+| | |
+|---|---|
+| **Usage note** | each time the panel opens and each time a film is exported, to `resistenza.es/tools/track.php`: the event and the plugin and Glyphs versions and, when a Pro key is entered, the key — so the use is linked to the purchase. Without a key it stays anonymous |
+| **Pro key** | when a key is entered, it is checked at `resistenza.es/tools/verify.php`, which answers with the name it was sold to |
+| **Updates** | about once an hour, the version number of the latest Kinomat is read from GitHub. Nothing is sent |
+
+Nothing is stored on your Mac to tell your copy apart, and nothing else is collected: no name, email, computer name or serial number, no file names, nothing about your font. Like any web request, these reach the server with your IP address, which the host keeps in its ordinary access logs.
 
 ### Requirements
 

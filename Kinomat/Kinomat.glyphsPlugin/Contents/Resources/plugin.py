@@ -137,14 +137,15 @@ UNITS = ["Whole", "Words", "Letters"]
 # GET verify.php?key=… -> {"ok": true, "name": "…"}.
 VERIFY_URL = "https://resistenza.es/tools/verify.php?key=%s"
 # 1.17: a short note each time the panel opens and each time a film is
-# exported, so we know how much Kinomat is used. It carries the event, a random
-# number made once for this copy, the plugin and Glyphs versions and, since
-# 1.18, the Pro key when one is entered (the one verify.php already sees), so a
-# use can be matched to its customer. Without a key it stays anonymous.
-# Nothing about the font is sent.
+# exported, so we know how much Kinomat is used. It carries the event, the
+# plugin and Glyphs versions and, since 1.18, the Pro key when one is entered
+# (the one verify.php already sees), so a use can be matched to its customer.
+# Without a key it stays anonymous. Nothing about the font is sent.
+# 1.23 (11-12-2026): no install id any more — a number kept on the user's Mac
+# and sent back would need their consent; the one older copies saved is erased.
 TRACK_URL = ("https://resistenza.es/tools/track.php"
-             "?ev=%s&id=%s&v=%s&g=%s&pro=%d&k=%s")
-INSTALL_DEFAULT = "com.rsztype.Kinomat.installID"
+             "?ev=%s&v=%s&g=%s&pro=%d&k=%s")
+INSTALL_DEFAULT = "com.rsztype.Kinomat.installID"   # only to erase it
 BUY_URL = "https://buy.stripe.com/5kQ5kD5SX38m19New9eQM05"
 TOOLS_URL = "https://resistenza.es/tools"
 MANUAL_URL = "https://resistenza.es/glyphs/kinomat.html"
@@ -287,18 +288,15 @@ def trackUse(event):
     try:
         import threading
         import urllib.parse
-        import uuid
-        install = Glyphs.defaults.get(INSTALL_DEFAULT) or ""
-        if not install:
-            install = uuid.uuid4().hex
-            Glyphs.defaults[INSTALL_DEFAULT] = install
+        if Glyphs.defaults.get(INSTALL_DEFAULT):
+            del Glyphs.defaults[INSTALL_DEFAULT]
         try:
             glyphs = "%s (%s)" % (Glyphs.versionString, Glyphs.buildNumber)
         except Exception:
             glyphs = ""
         q = urllib.parse.quote
         key = str(Glyphs.defaults.get(KEY_DEFAULT) or "").strip()
-        url = TRACK_URL % (q(event), q(str(install)), q(VERSION), q(glyphs),
+        url = TRACK_URL % (q(event), q(VERSION), q(glyphs),
                            1 if key else 0, q(key))
 
         def send():
