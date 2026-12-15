@@ -1,6 +1,6 @@
 # 🕘 Glyphstory
 
-**Version 0.85** — for Glyphs 4, macOS 10.15 or later.
+**Version 0.87** — for Glyphs 4, macOS 10.15 or later.
 
 By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
@@ -19,6 +19,7 @@ By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 - **Go back:** click a state and the layer returns to it. The states after it turn grey and stay until you do something new, as in Photoshop. Glyphs' own Undo and Redo move along the same list.
 - **See an old outline:** hover a state and its outline shows in orange behind the glyph; click the eye column to keep it there while you draw.
 - **History Brush:** right-click a state, *Restore Selected Nodes*, and only the selected nodes go back to where they were.
+- **History next to the font (optional):** ☰ ▸ *Keep History Next to the Font* keeps a `Name.glyphstory` file beside `Name.glyphs`, written when you save or close the font. Move or send the two together and the history follows. The file holds the earlier versions of the drawings: leave it out when you deliver the font to someone who shouldn't see them.
 - **Snapshots:** the first one is the layer as Glyphstory first saw it; the camera button adds one, the trash can deletes. A new layer from a state is in the menus (☰ and right-click on a state).
 - **More** in the ☰ menu: step forward and back, copy a state to the background, clear and purge, and the options — how many states to keep, non-linear history, merging nudges into one state.
 

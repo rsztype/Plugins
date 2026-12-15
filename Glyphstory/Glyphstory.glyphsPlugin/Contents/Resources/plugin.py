@@ -18,6 +18,11 @@ the glyph; the camera adds one. The first button makes a new layer from the stat
 forward and back, copy a state to the background, clear and purge, and the options — how many
 states to keep, non-linear history, the first snapshot, merging nudges into one state.
 
+0.86: ☰ ▸ Keep History Next to the Font keeps the font's history in a file beside it too
+(Takk.glyphstory), written when the font is saved or closed, so that it travels with the font.
+
+0.87: the .glyphstory files have their own icon in the Finder.
+
 0.84: the panel lives in the left sidebar of every Edit tab (the clock), instead of a window of
 its own. On a Glyphs without that sidebar it opens as a window from Window ▸ Glyphstory, as before.
 
@@ -41,9 +46,9 @@ from AppKit import (NSAffineTransform, NSAlert, NSApplication, NSAppearanceNameA
 	NSForegroundColorAttributeName, NSImage, NSMenu, NSMenuItem, NSNotificationCenter, NSScrollView, NSTextField,
 	NSTrackingArea, NSView, NSViewController, NSViewHeightSizable, NSViewMaxYMargin, NSViewMinYMargin,
 	NSViewWidthSizable)
-from Foundation import NSMakePoint, NSMakeRect, NSMakeSize, NSObject, NSPoint
+from Foundation import NSFileManager, NSMakePoint, NSMakeRect, NSMakeSize, NSObject, NSPoint, NSURL
 from GlyphsApp import (GSAnchor, GSComponent, GSGuide, GSHint, GSLayer, GSNode, GSPath, Glyphs, DRAWBACKGROUND, DOCUMENTCLOSED,
-	UPDATEINTERFACE, WINDOW_MENU)
+	DOCUMENTWASSAVED, UPDATEINTERFACE, WINDOW_MENU)
 try:
 	from GlyphsApp import GSSHARP, GSSMOOTH
 	PLAIN = (int(GSSHARP), int(GSSMOOTH))
@@ -69,6 +74,19 @@ def _version():
 
 
 VERSION = _version()
+
+
+def fileIcon(path):
+	"""The Finder icon of a .glyphstory file: a page with the clock that reads as a G. It is kept on
+	the file itself, so it is set again after every write (which replaces the file)."""
+	try:
+		from AppKit import NSWorkspace
+		image = NSImage.alloc().initWithContentsOfFile_(os.path.join(HERE, "fileIcon.png"))
+		if image is not None:
+			NSWorkspace.sharedWorkspace().setIcon_forFile_options_(image, path, 0)
+	except Exception:
+		print("Glyphstory — icon:\n%s" % traceback.format_exc())
+
 KEY = "com.rsztype.History."
 
 HEADER_H = 26.0
@@ -936,6 +954,9 @@ class HistoryPanel(object):
 		top.setSubmenu_(opts)
 		menu.addItem_(top)
 		menu.addItem_(NSMenuItem.separatorItem())
+		side = model.sidecarPath(self.font) if self.font is not None else None
+		self._item(menu, "Keep History Next to the Font" if side or self.font is None else "Keep History Next to the Font (save the font first)",
+			["sidecar"], state=bool(side and os.path.isfile(side)), enabled=side is not None)
 		self._item(menu, "Purge History of This Font…", ["purge"], enabled=self.font is not None)
 		self._item(menu, "Purge Old Histories…", ["purgeOld"])
 		self._item(menu, "Purge All Histories…", ["purgeAll"])
@@ -972,7 +993,7 @@ class HistoryPanel(object):
 		return menu
 
 	def menuAction(self, payload):
-		if not payload or self.h is None and payload[0] not in ("option", "purge", "purgeOld", "purgeAll"):
+		if not payload or self.h is None and payload[0] not in ("option", "sidecar", "purge", "purgeOld", "purgeAll"):
 			return
 		payload = list(payload)
 		what, args = payload[0], payload[1:]
@@ -1013,6 +1034,8 @@ class HistoryPanel(object):
 		elif what == "option":
 			value = args[1]
 			self.plugin.setOption(str(args[0]), int(value) if str(args[0]) == "maxStates" else bool(value))
+		elif what == "sidecar":
+			self.plugin.toggleSidecar(self.font)
 		elif what == "purge":
 			self.purge()
 		elif what == "purgeOld":
@@ -1289,6 +1312,7 @@ class HistoryPlugin(GeneralPlugin):
 		self.panels = []             # HistoryPanel: one per Edit tab's sidebar (or the one window)
 		self.busy = False
 		self.histories = {}          # font key -> model.FontHistory
+		self.sidecars = {}           # font key -> [path of the file next to the font, its mtime as last read or written]
 		self.savePending = False
 		self.thumbs = Thumbs()
 		self.options = readOptions()
@@ -1320,6 +1344,7 @@ class HistoryPlugin(GeneralPlugin):
 			Glyphs.addCallback(self.drawGhost, DRAWBACKGROUND)
 			# a font closed: what it changed goes to disk now, not two seconds later
 			Glyphs.addCallback(self.documentClosed, DOCUMENTCLOSED)
+			Glyphs.addCallback(self.documentSaved, DOCUMENTWASSAVED)
 			center = NSNotificationCenter.defaultCenter()
 			center.addObserver_selector_name_object_(
 				self, "historyWillQuit:", "NSApplicationWillTerminateNotification", None)
@@ -1420,6 +1445,22 @@ class HistoryPlugin(GeneralPlugin):
 	def history(self, font):
 		key = model.fontKey(font)
 		fh = self.histories.get(key)
+		side = model.sidecarPath(font)
+		if side is not None:
+			t = model._mtime(side)
+			known = self.sidecars.get(key)
+			if t and (known is None or known[1] != t):
+				# a file next to the font, new here or changed by the other Mac: read it in
+				self.sidecars[key] = [side, t]
+				try:
+					self.saveAll()
+					if model.importSidecar(side, os.path.join(model.folder(), key)):
+						fh = None
+					fileIcon(side)
+				except Exception:
+					print("Glyphstory — %s:\n%s" % (side, traceback.format_exc()))
+			elif not t and known is not None:
+				del self.sidecars[key]
 		if fh is None:
 			# a key not seen yet may be a font just saved for the first time or under another name:
 			# what is still in memory goes to disk first, where the new key will look for it
@@ -1548,9 +1589,54 @@ class HistoryPlugin(GeneralPlugin):
 				print("Glyphstory — save:\n%s" % traceback.format_exc())
 
 	@objc.python_method
+	def writeSidecars(self):
+		"""When a font is saved or closed, and on quitting: not at every node moved, or Dropbox would
+		never stop syncing."""
+		self.saveAll()
+		for key, known in list(self.sidecars.items()):
+			path = known[0]
+			if not os.path.isfile(path):
+				del self.sidecars[key]
+				continue
+			try:
+				if model.exportSidecar(os.path.join(model.folder(), key), path):
+					fileIcon(path)
+				known[1] = model._mtime(path)
+			except Exception:
+				print("Glyphstory — %s:\n%s" % (path, traceback.format_exc()))
+
+	@objc.python_method
+	def toggleSidecar(self, font):
+		side = model.sidecarPath(font)
+		if side is None:
+			return
+		self.history(font)                       # what the file has is read in before anything
+		key = model.fontKey(font)
+		self.saveAll()
+		if os.path.isfile(side):
+			# off: the history stays on this Mac, the file goes to the Trash
+			ok = NSFileManager.defaultManager().trashItemAtURL_resultingItemURL_error_(
+				NSURL.fileURLWithPath_(side), None, None)
+			if ok and not os.path.isfile(side):
+				self.sidecars.pop(key, None)
+		else:
+			model.exportSidecar(os.path.join(model.folder(), key), side)
+			fileIcon(side)
+			self.sidecars[key] = [side, model._mtime(side)]
+
+	@objc.python_method
+	def removeSidecar(self, font):
+		side = model.sidecarPath(font)
+		if side is not None and os.path.isfile(side):
+			os.remove(side)
+			self.sidecars.pop(model.fontKey(font), None)
+
+	@objc.python_method
 	def purgeAll(self):
 		"""Every folder on disk goes; the fonts open now start again from "Open", and nothing comes back
 		to them from elsewhere."""
+		for font in (getattr(Glyphs, "fonts", None) or []):
+			self.removeSidecar(font)
 		model.purgeFolders(model.allFolders())
 		for fh in list(self.histories.values()):
 			fh.purge()
@@ -1560,16 +1646,21 @@ class HistoryPlugin(GeneralPlugin):
 
 	@objc.python_method
 	def purge(self, font):
+		self.removeSidecar(font)
 		self.history(font).purge()
 		self.redraw()
 		self.interfaceUpdated(None, force=True)
 
 	@objc.python_method
 	def documentClosed(self, notification):
-		self.saveAll()
+		self.writeSidecars()
+
+	@objc.python_method
+	def documentSaved(self, notification):
+		self.writeSidecars()
 
 	def historyWillQuit_(self, notification):
-		self.saveAll()
+		self.writeSidecars()
 
 	def historyUndid_(self, notification):
 		# History's own jumps are undone with Cmd-Z as well; that is an Undo like any other

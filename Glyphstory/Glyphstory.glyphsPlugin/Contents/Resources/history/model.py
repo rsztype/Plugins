@@ -936,6 +936,73 @@ def _indexed(path):
 PURGED = ".purged"
 
 
+# 0.86: a font's history in one file next to the font, Takk.glyphs -> Takk.glyphstory, for who wants
+# it to travel with the font. The folder in Application Support stays the working copy; the file next
+# to the font is read into it and written from it. Nothing in the file depends on the font's path.
+
+def sidecarPath(font):
+	path = getattr(font, "filepath", None)
+	return (os.path.splitext(str(path))[0] + ".glyphstory") if path else None
+
+
+def _readSidecar(path):
+	import gzip
+	with gzip.open(path, "rb") as f:
+		raw = json.loads(f.read().decode("utf-8"))
+	files = raw["files"]
+	if not isinstance(files, dict):
+		raise ValueError("not a Glyphstory file")
+	return files
+
+
+def importSidecar(path, directory):
+	"""The layers in the file that this Mac does not have, or has older. Returns how many."""
+	files = _readSidecar(path)
+	if not os.path.isdir(directory):
+		os.makedirs(directory)
+	n = 0
+	for name, rec in files.items():
+		if os.path.basename(name) != name or not name.endswith(".json"):
+			continue
+		dst = os.path.join(directory, name)
+		if os.path.isfile(dst) and os.path.getmtime(dst) >= rec["t"] - 0.001:
+			continue
+		with open(dst + ".tmp", "w") as f:
+			f.write(rec["d"])
+		os.utime(dst + ".tmp", (rec["t"], rec["t"]))
+		os.rename(dst + ".tmp", dst)
+		_INDEX.pop(dst, None)
+		n += 1
+	return n
+
+
+def exportSidecar(directory, path):
+	"""The font's folder into the file, merged with what the file already has: of each layer the
+	newer of the two. Not written when nothing would change. Returns whether it was written."""
+	import gzip
+	old = {}
+	if os.path.isfile(path):
+		old = _readSidecar(path)
+	files = dict(old)
+	if os.path.isdir(directory):
+		for name in os.listdir(directory):
+			if not name.endswith(".json"):
+				continue
+			src = os.path.join(directory, name)
+			t = os.path.getmtime(src)
+			if name in files and files[name]["t"] >= t - 0.001:
+				continue
+			with open(src, "r") as f:
+				files[name] = {"t": t, "d": f.read()}
+	if os.path.isfile(path) and files == old:
+		return False
+	blob = json.dumps({"version": 1, "files": files}, separators=(",", ":")).encode("utf-8")
+	with gzip.open(path + ".tmp", "wb") as f:
+		f.write(blob)
+	os.rename(path + ".tmp", path)
+	return True
+
+
 def _mtime(path):
 	try:
 		return os.path.getmtime(path)
