@@ -1,6 +1,6 @@
 # 🎥 Kinomat
 
-**Version 1.23** — for Glyphs 3 and 4, macOS 10.15 or later.
+**Version 1.24** — for Glyphs 3 and 4, macOS 10.15 or later.
 
 By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
@@ -65,7 +65,7 @@ A document with axes films its **variable font export** from *Font Info ▸ Expo
 
 | | |
 |---|---|
-| `Preset` | Reel / Story 9:16 · Post 1:1 · Post 4:5 · Post 5:4 · Landscape 16:9 · Square 2000 · Custom |
+| `Preset` | Reel / Story 9:16 · Post 1:1 · Post 4:5 · Portrait 3:4 · Post 5:4 · Landscape 16:9 · Square 2000 · Custom |
 | `Size` | width × height in pixels, if none of those fits |
 | `Stage`, `Ink` | the two colours, by picker or by hex. The **⇄** between them is the film in negative |
 | `Opacity` | how much of the Ink shows, 0 to 100 %: the stage or the background shows through the letters, and overlapping letters do not darken |
