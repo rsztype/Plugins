@@ -31,28 +31,41 @@ def _escape(text):
                 .replace(">", "&gt;").replace('"', "&quot;"))
 
 
-def _span(text, colour):
-    if colour is None:
+def _span(text, colour, tag=None, features=None):
+    """A run of letters in their own colour, their own stylistic set, or
+    both. A set is added to the text's features, which a tspan's own
+    font-feature-settings would otherwise replace."""
+    style = []
+    if colour is not None:
+        style.append("fill:%s;stroke:%s" % (colour, colour))
+    if tag:
+        wanted = dict(features or {})
+        wanted[tag] = True
+        style.append("font-feature-settings:%s" % featureCSS(wanted))
+    if not style:
         return _escape(text)
-    return '<tspan style="fill:%s;stroke:%s">%s</tspan>' % (colour, colour,
-                                                             _escape(text))
+    return '<tspan style="%s">%s</tspan>' % (
+        _escape(";".join(style)), _escape(text))
 
 
-def _markup(text, colours, ink):
-    """The inside of a <text>: the letters with a colour of their own each in
-    a tspan, the rest left to the text's fill."""
-    if not any(colours):
+def _markup(text, colours, ink, sets=None, features=None):
+    """The inside of a <text>: the letters with a colour or a stylistic set
+    of their own in a tspan, the rest left to the text's fill and features."""
+    sets = list(sets or ())
+    if not any(colours) and not any(sets):
         return _escape(text)
-    out, run, runColour = [], "", None
+    out, run, runKey = [], "", (None, None)
     padded = list(colours) + [None] * max(0, len(text) - len(colours))
-    for ch, colour in zip(text, padded):
+    tags = sets + [None] * max(0, len(text) - len(sets))
+    for ch, colour, tag in zip(text, padded, tags):
         colour = colour if colour and colour != ink else None
-        if colour != runColour and run:
-            out.append(_span(run, runColour))
+        key = (colour, tag or None)
+        if key != runKey and run:
+            out.append(_span(run, runKey[0], runKey[1], features))
             run = ""
-        run, runColour = run + ch, colour
+        run, runKey = run + ch, key
     if run:
-        out.append(_span(run, runColour))
+        out.append(_span(run, runKey[0], runKey[1], features))
     return "".join(out)
 
 
@@ -67,7 +80,7 @@ def axisTags(frames, tagOf):
     return [(ident, tagOf(ident)) for ident in seen]
 
 
-def packFilm(frames, w, h, tagOf):
+def packFilm(frames, w, h, tagOf, features=None):
     """
     The frames as the player reads them: the texts once each, and per frame
     a row per piece of [x, y, size, kern, text, alpha, axis values...], with y
@@ -80,10 +93,12 @@ def packFilm(frames, w, h, tagOf):
     for frame in frames:
         rows = []
         for piece in frame["pieces"]:
-            key = (piece["text"], tuple(piece["colours"]))
+            sets = tuple(piece.get("sets") or ())
+            key = (piece["text"], tuple(piece["colours"]), sets)
             if key not in index:
                 index[key] = len(texts)
-                texts.append(_markup(piece["text"], piece["colours"], ink))
+                texts.append(_markup(piece["text"], piece["colours"], ink,
+                                     sets, features))
             row = [_round(piece["x"]), _round(h - piece["y"]),
                    _round(piece["size"]), _round(piece["kern"]),
                    index[key], _round(piece.get("alpha", 1.0))]
@@ -291,7 +306,7 @@ def writePage(path, frames, w, h, fps, fontPath, tagOf, features=None,
                     'preserveAspectRatio="none"/>'
                     % (IMAGE_FOLDER, _escape(imageName), w, h))
 
-    data = packFilm(frames, w, h, tagOf)
+    data = packFilm(frames, w, h, tagOf, features)
     geometry = sliderGeometry(w, h, len(data["sliders"]), *sliderLayout)
     page = PAGE % {
         "version": _escape(version or ""), "title": _escape(title or stem),

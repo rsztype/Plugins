@@ -37,7 +37,7 @@ from AppKit import (NSColor, NSImage, NSTimer, NSColorSpace,
     NSEventTypeOtherMouseUp, NSEventTypeOtherMouseDragged,
     NSEventTypeKeyDown, NSEventTypeKeyUp, NSEventTypeScrollWheel,
     NSWindowStyleMaskResizable, NSWindowCollectionBehaviorFullScreenPrimary,
-    NSPopover, NSViewController, NSColorPanel)
+    NSPopover, NSViewController, NSColorPanel, NSSegmentedControl)
 from Foundation import (NSData, NSURL, NSAttributedString, NSRunLoop, NSDate,
     NSMutableAttributedString, NSDefaultRunLoopMode)
 # vanilla, Quartz and CoreText cost about a fifth of a second to import
@@ -619,30 +619,75 @@ def hexFromCGColor(color):
     return hexFromNSColor(ns) if ns is not None else None
 
 
-def _line(txt, ctfont, color, kern=0.0, colourAt=None, base=0):
+def _line(txt, ctfont, color, kern=0.0, colourAt=None, base=0, setAt=None,
+          fontFor=None):
     """A line of text, ready to draw. colourAt holds the letters that have a
     colour of their own, by where they stand in the whole text; base is where
     this piece starts in it. The rest are in color. The stroke colour goes
-    with the fill, for Outlines."""
+    with the fill, for Outlines.
+
+    setAt, the same way, holds the letters drawn with a stylistic set of their
+    own ("ss01"), and fontFor(tag) gives the font with that set switched on.
+    (1.25, 18-12-2026: "selezionando ogni lettera si possa scegliere il suo
+    ss01, ss02")"""
     attrs = {CoreText.kCTFontAttributeName: ctfont,
              CoreText.kCTForegroundColorAttributeName: color}
     if kern:
         attrs[CoreText.kCTKernAttributeName] = kern
-    if not colourAt:
+    if fontFor is None:
+        setAt = None
+    if not colourAt and not setAt:
         astr = NSAttributedString.alloc().initWithString_attributes_(txt, attrs)
         return CoreText.CTLineCreateWithAttributedString(astr)
     astr = NSMutableAttributedString.alloc().initWithString_attributes_(txt, attrs)
     at = 0
     for j, ch in enumerate(txt):
         units = len(ch.encode("utf-16-le")) // 2   # NSString counts in UTF-16
-        colour = colourAt.get(base + j)
+        colour = colourAt.get(base + j) if colourAt else None
         if colour is not None:
             astr.addAttribute_value_range_(
                 CoreText.kCTForegroundColorAttributeName, colour, (at, units))
             astr.addAttribute_value_range_(
                 CoreText.kCTStrokeColorAttributeName, colour, (at, units))
+        tag = setAt.get(base + j) if setAt else None
+        if tag:
+            astr.addAttribute_value_range_(
+                CoreText.kCTFontAttributeName, fontFor(tag), (at, units))
         at += units
     return CoreText.CTLineCreateWithAttributedString(astr)
+
+
+STYLISTIC_SETS = ["ss%02d" % n for n in range(1, 21)]
+
+
+def stylisticSetsOf(baseFont, ch):
+    """The stylistic sets that change this letter, in order: ss01 to ss20,
+    each one that draws it with another glyph than the plain one. Asked of the
+    font itself, set by set, so whatever its features call the alternate
+    (a.ss01, a.alt, a.salt), what counts is that the letter changes."""
+    if baseFont is None or not ch or ch.isspace():
+        return []
+
+    def glyphsOf(font):
+        line = _line(ch, font, black())
+        out = []
+        for run in CoreText.CTLineGetGlyphRuns(line):
+            count = CoreText.CTRunGetGlyphCount(run)
+            out.extend(CoreText.CTRunGetGlyphs(run, (0, count), None) or ())
+        return tuple(out)
+
+    try:
+        plain = glyphsOf(variedFont(baseFont, 100.0, {}))
+    except Exception:
+        return []
+    found = []
+    for tag in STYLISTIC_SETS:
+        try:
+            if glyphsOf(variedFont(baseFont, 100.0, {}, {tag: True})) != plain:
+                found.append(tag)
+        except Exception:
+            continue
+    return found
 
 
 def parseWords(text):
@@ -703,15 +748,12 @@ def shiftedColours(colours, old, new):
     return out
 
 
-# the swatch box a letter opens with a click: the house colours first, then
-# the wheel full, then lighter and darker
-LETTER_SWATCHES = [
-    "#FFFFFF", "#D9D9D9", "#A6A6A6", "#737373", "#404040", "#0B0B0D", "#FF4D00", "#FFD400",
-    "#FF1744", "#FF6D00", "#FFAB00", "#FFEA00", "#76FF03", "#00E676", "#1DE9B6", "#00E5FF",
-    "#00B0FF", "#2979FF", "#3D5AFE", "#651FFF", "#D500F9", "#F50057", "#C51162", "#6D4C41",
-    "#FFCDD2", "#FFE0B2", "#FFF9C4", "#C8E6C9", "#B2EBF2", "#BBDEFB", "#D1C4E9", "#F8BBD0",
-]
-SWATCH_SIDE, SWATCH_GAP, SWATCH_COLS, SWATCH_PAD = 22, 5, 8, 12
+# the box a letter opens with a click: its stylistic sets and its colour, as
+# hex or from the colour panel. The grid of colour squares it had is gone
+# (1.25, 18-12-2026: "togli i quadrati dei colori").
+LETTER_BOX_W = 235
+SWATCH_PAD = 12
+SET_ROW = 4                     # Default and the stylistic sets, so many a row
 
 
 _BLACK = []          # made on first use: Quartz is not here yet at import
@@ -876,7 +918,7 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
                 backdrop=None, zoom=1.0, turn=0.0, bright=0.0, contrast=0.0,
                 ink=None, features=None, textTurn=0.0, outlines=False,
                 letterColours=None, starts=None, hits=None, ghosts=None,
-                opacity=1.0, pieceAt=None, record=None):
+                opacity=1.0, pieceAt=None, record=None, letterSets=None):
     """A frame of the film, as a CGImage.
 
     record, a dict, is filled with what the frame is made of, for the HTML
@@ -886,6 +928,8 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
 
     letterColours: the letters with a colour of their own, as CGColors keyed
     by where they stand in the text; starts: where each line starts in it.
+    letterSets: the letters with a stylistic set of their own, the same way,
+    as tags ("ss01").
     hits, a list, is filled with where each letter landed — its place in the
     text and its box, before the text's rotation — so a click on the stage
     can find the letter under it.
@@ -903,7 +947,8 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
     if backdrop is not None:
         drawCover(ctx, w, h, backdrop, zoom, turn, bright, contrast)
 
-    def drawText(progress, lines, hits, letterColours, starts, layer=1.0):
+    def drawText(progress, lines, hits, letterColours, starts, layer=1.0,
+                 letterSets=None):
         """The text at that point of the cycle: the frame itself, or one of
         its ghosts. layer: how much of it shows, for the record."""
         # A static font's Size lane grows a whole line from its middle, so the
@@ -972,6 +1017,7 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
 
         if starts is None or len(starts) < len(lines):
             letterColours = None        # no way to tell which letter is which
+            letterSets = None
         for i, txt in enumerate(lines):
             pieces = blocks[i]
             # each piece gets its own font at its own point in the cycle, and is
@@ -993,10 +1039,24 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
                 # tracking is written per thousand of the em, the way a type
                 # designer says it; CoreText wants points
                 kern = size * scale * tracked / 1000.0
+                fontFor = None
+                if letterSets:
+                    made = {}
+
+                    def fontFor(tag, body=size * scale, variations=variations,
+                                made=made):
+                        # the piece's own font, with that set switched on too
+                        if tag not in made:
+                            wanted = dict(features or {})
+                            wanted[tag] = True
+                            made[tag] = variedFont(baseFont, body, variations,
+                                                   wanted)
+                        return made[tag]
                 line = _line(piece,
                              variedFont(baseFont, size * scale, variations,
                                         features),
-                             fgColor, kern, letterColours, base)
+                             fgColor, kern, letterColours, base,
+                             letterSets, fontFor)
                 wid = CoreText.CTLineGetTypographicBounds(line, None, None, None)[0]
                 drawn.append((line, wid, piece, base, size * scale,
                               variations, kern))
@@ -1021,6 +1081,8 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
                         "colours": [hexFromCGColor(letterColours.get(first + j))
                                     if letterColours else None
                                     for j in range(len(piece))],
+                        "sets": [letterSets.get(first + j) if letterSets else None
+                                 for j in range(len(piece))],
                         "alpha": layer})
                 if hits is not None and starts is not None:
                     # each letter's box: across, from where it starts in the line
@@ -1071,7 +1133,7 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
         Quartz.CGContextSaveGState(ctx)
         Quartz.CGContextSetAlpha(ctx, alpha * opacity)
         drawText(ghostAt, ghostLines, None, letterColours,
-                 starts if ghostLines is lines else None, alpha)
+                 starts if ghostLines is lines else None, alpha, letterSets)
         Quartz.CGContextRestoreGState(ctx)
     # Opacity: the text see-through as one piece. Drawn into a layer of its
     # own and laid down at that alpha, so where two letters overlap — a tight
@@ -1080,11 +1142,11 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
         Quartz.CGContextSaveGState(ctx)
         Quartz.CGContextSetAlpha(ctx, opacity)
         Quartz.CGContextBeginTransparencyLayer(ctx, None)
-        drawText(progress, lines, hits, letterColours, starts)
+        drawText(progress, lines, hits, letterColours, starts, 1.0, letterSets)
         Quartz.CGContextEndTransparencyLayer(ctx)
         Quartz.CGContextRestoreGState(ctx)
     else:
-        drawText(progress, lines, hits, letterColours, starts)
+        drawText(progress, lines, hits, letterColours, starts, 1.0, letterSets)
 
     drawSliders(ctx, w, h, sliders, fgColor)
     return Quartz.CGBitmapContextCreateImage(ctx)
@@ -2892,68 +2954,43 @@ LetterClick = RSZCinemaLetterClickV1
 
 
 try:
-    RSZCinemaSwatchesV2 = objc.lookUpClass("RSZCinemaSwatchesV2")
+    RSZCinemaSwatchesV3 = objc.lookUpClass("RSZCinemaSwatchesV3")
 except Exception:
-    class RSZCinemaSwatchesV2(NSView):
+    class RSZCinemaSwatchesV3(NSView):
         """
         The swatch box a letter opens: the letter and a field to type its
-        colour on top, a grid of swatches, and Ink, Custom and Clear all under
-        it. owner is the panel; current is the letter's colour as hex, None
-        while it is in Ink; letter is the letter itself; field the hex field.
+        colour on top, the letter's stylistic sets when the font has any for
+        it ("prima opentype, dopo i colors"), and Custom and Clear all at the
+        foot. owner is the panel; current is the letter's colour as hex, None
+        while it is in Ink; letter is the letter itself; field the hex field;
+        setRows the stylistic-set rows and setTags their tags, row by row.
         """
 
         def isFlipped(self):
             return True
 
-        def gridOrigin(self):
-            return SWATCH_PAD, SWATCH_PAD + 24
-
         def drawRect_(self, rect):
             NSColor.windowBackgroundColor().set()
             NSBezierPath.fillRect_(self.bounds())
-            current = getattr(self, "current", None)
             title = getattr(self, "letter", "") or ""
             NSAttributedString.alloc().initWithString_attributes_(
                 title, {NSFontAttributeName: NSFont.systemFontOfSize_weight_(
                     14, NSFontWeightSemibold),
                     NSForegroundColorAttributeName: NSColor.labelColor()}
             ).drawAtPoint_((SWATCH_PAD, SWATCH_PAD - 2))
-            x0, y0 = self.gridOrigin()
-            for k, code in enumerate(LETTER_SWATCHES):
-                col, row = k % SWATCH_COLS, k // SWATCH_COLS
-                box = ((x0 + col * (SWATCH_SIDE + SWATCH_GAP),
-                        y0 + row * (SWATCH_SIDE + SWATCH_GAP)),
-                       (SWATCH_SIDE, SWATCH_SIDE))
-                path = NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
-                    box, 5, 5)
-                nsColorFromHex(code).set()
-                path.fill()
-                NSColor.colorWithWhite_alpha_(0.0, 0.18).set()
-                path.setLineWidth_(1.0)
-                path.stroke()
-                if current and current.upper() == code.upper():
-                    ring = NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
-                        ((box[0][0] - 3, box[0][1] - 3),
-                         (SWATCH_SIDE + 6, SWATCH_SIDE + 6)), 7, 7)
-                    ring.setLineWidth_(2.0)
-                    NSColor.labelColor().set()
-                    ring.stroke()
-
-        def mouseDown_(self, event):
-            point = self.convertPoint_fromView_(event.locationInWindow(), None)
-            x0, y0 = self.gridOrigin()
-            step = SWATCH_SIDE + SWATCH_GAP
-            col = int((point.x - x0) // step)
-            row = int((point.y - y0) // step)
-            inside = (0 <= col < SWATCH_COLS and row >= 0 and
-                      (point.x - x0) - col * step <= SWATCH_SIDE and
-                      (point.y - y0) - row * step <= SWATCH_SIDE)
-            index = row * SWATCH_COLS + col
-            if inside and index < len(LETTER_SWATCHES):
-                self.owner.letterColourPicked(LETTER_SWATCHES[index])
-
-        def inkClicked_(self, sender):
-            self.owner.letterColourPicked(None)
+            # the two parts, OpenType and Color, each under its own name, a
+            # hairline between them ("dividi: colors e opentype")
+            for name, y in getattr(self, "sections", None) or ():
+                NSAttributedString.alloc().initWithString_attributes_(
+                    name, {NSFontAttributeName: NSFont.systemFontOfSize_weight_(
+                        10, NSFontWeightMedium),
+                        NSForegroundColorAttributeName: NSColor.secondaryLabelColor(),
+                        NSKernAttributeName: 0.8}
+                ).drawAtPoint_((SWATCH_PAD, y))
+            for y in getattr(self, "rules", None) or ():
+                NSColor.separatorColor().set()
+                NSBezierPath.fillRect_(((SWATCH_PAD, y),
+                                        (self.bounds().size.width - SWATCH_PAD * 2, 1)))
 
         def customClicked_(self, sender):
             self.owner.openLetterColourPanel()
@@ -2972,7 +3009,19 @@ except Exception:
             # Return: the colour is taken and the box closes
             self.owner.letterHexTyped(sender.stringValue(), False)
 
-Swatches = RSZCinemaSwatchesV2
+        def setPicked_(self, sender):
+            # one choice across all the rows: Default, or a set
+            rows = getattr(self, "setRows", None) or []
+            tags = getattr(self, "setTags", None) or []
+            for row, rowTags in zip(rows, tags):
+                if row is sender:
+                    segment = sender.selectedSegment()
+                    if 0 <= segment < len(rowTags):
+                        self.owner.letterSetPicked(rowTags[segment])
+                else:
+                    row.setSelectedSegment_(-1)
+
+Swatches = RSZCinemaSwatchesV3
 
 # the swatch views a colour panel may still be pointing at: the panel does not
 # keep its target alive, so they are kept here for as long as Glyphs runs
@@ -3289,6 +3338,7 @@ class KINOMAT(object):
     ownTime = None              # the Duration and fps typed before it did
     tintOn = False              # Colorize
     letterHexes = None          # a letter's own colour, by its place in the text
+    letterSets = None           # a letter's own stylistic set ("ss01"), the same way
     lastLetterText = None       # the text those places were counted on
     letterHits = None           # where the letters of the frame on show stand
     letterPick = None           # the letter the swatch box is open for
@@ -4718,9 +4768,13 @@ class KINOMAT(object):
         full = (self.w.text.get() or " ").replace("\\n", "\n")
         if self.letterHexes is None:
             self.letterHexes = {}
+        if self.letterSets is None:
+            self.letterSets = {}
         if self.lastLetterText is not None and full != self.lastLetterText:
             self.letterHexes = shiftedColours(self.letterHexes,
                                               self.lastLetterText, full)
+            self.letterSets = shiftedColours(self.letterSets,
+                                             self.lastLetterText, full)
         self.lastLetterText = full
         letterColours = {}
         for index, colour in self.letterHexes.items():
@@ -4735,6 +4789,7 @@ class KINOMAT(object):
         self.cfg = {
             "canvas": (cw - cw % 2, ch - ch % 2),
             "letterColours": (letterColours or None) if not words else None,
+            "letterSets": (dict(self.letterSets) or None) if not words else None,
             "starts": lineStarts(full) if not words else None,
             "words": words,
             "turns": len(words) if words else 1,
@@ -5379,7 +5434,7 @@ class KINOMAT(object):
                            c.get("letterColours"), starts, hits, ghosts,
                            c.get("opacity", 1.0),
                            self.shuffleValues if c.get("shuffle") else None,
-                           record)
+                           record, c.get("letterSets"))
 
     # -- preview -------------------------------------------------------------
 
@@ -5599,20 +5654,60 @@ class KINOMAT(object):
     def showLetterBox(self, index, view, point):
         text = self.lastLetterText or ""
         self.letterPick = index
-        side = SWATCH_PAD * 2 + SWATCH_COLS * SWATCH_SIDE + \
-            (SWATCH_COLS - 1) * SWATCH_GAP
-        rows = (len(LETTER_SWATCHES) + SWATCH_COLS - 1) // SWATCH_COLS
-        gridH = rows * SWATCH_SIDE + (rows - 1) * SWATCH_GAP
-        height = SWATCH_PAD + 24 + gridH + 12 + 24 + SWATCH_PAD
+        side = LETTER_BOX_W
+        letter = text[index] if 0 <= index < len(text) else ""
+        # the letter's stylistic sets, above the colours: only when the font
+        # has some for it ("se c'è ss, sennò no")
+        sets = self.setsOfLetter(letter)
+        options = ([None] + sets) if sets else []
+        setRowsAt = [options[k:k + SET_ROW] for k in range(0, len(options), SET_ROW)]
+        # the letter on top; OPENTYPE, when the letter has sets, its rows and a
+        # hairline; then COLOR: the hex field, and Color… and Clear all
+        LABEL_H, ROW_H = 18, 28
+        setsH = LABEL_H + len(setRowsAt) * ROW_H + 12 if setRowsAt else 0
+        colourH = LABEL_H + 22 + 8 + 24
+        height = SWATCH_PAD + 26 + setsH + colourH + SWATCH_PAD
         box = Swatches.alloc().initWithFrame_(((0, 0), (side, height)))
         box.owner = self
-        box.letter = text[index] if 0 <= index < len(text) else ""
+        box.letter = letter
         box.current = self.letterHexes.get(index)
-        # the colour as hex, to type: ffffff, #FFF, as it comes
+        chosen = (self.letterSets or {}).get(index)
+        box.setRows, box.setTags, box.sections, box.rules = [], [], [], []
+        y = SWATCH_PAD + 26
+        if setRowsAt:
+            box.sections.append(("OPENTYPE", y))
+            y += LABEL_H
+        for r, rowTags in enumerate(setRowsAt):
+            row = NSSegmentedControl.segmentedControlWithLabels_trackingMode_target_action_(
+                [tag or "Default" for tag in rowTags], 0, box, "setPicked:")
+            row.setControlSize_(1)                  # small
+            row.setFont_(uiFont(11))
+            row.setFrame_(((SWATCH_PAD, y + r * ROW_H),
+                           (side - SWATCH_PAD * 2, 22)))
+            row.setSegmentDistribution_(1)          # fill the width evenly
+            row.setSelectedSegment_(-1)
+            for k, tag in enumerate(rowTags):
+                if tag == chosen:
+                    row.setSelectedSegment_(k)
+            box.addSubview_(row)
+            box.setRows.append(row)
+            box.setTags.append(rowTags)
+        if setRowsAt:
+            y += len(setRowsAt) * ROW_H + 2
+            box.rules.append(y)
+            y += 10
+        box.sections.append(("COLOR", y))
+        y += LABEL_H
+        # the colour as hex, to type: ffffff, #FFF, as it comes; empty is Ink
+        caption = NSTextField.labelWithString_("#")
+        caption.setFont_(NSFont.monospacedSystemFontOfSize_weight_(12, NSFontWeightRegular))
+        caption.setTextColor_(NSColor.secondaryLabelColor())
+        caption.setFrame_(((SWATCH_PAD, y + 2), (12, 18)))
+        box.addSubview_(caption)
         field = NSTextField.alloc().initWithFrame_(
-            ((side - SWATCH_PAD - 104, SWATCH_PAD - 5), (104, 22)))
+            ((SWATCH_PAD + 14, y), (side - SWATCH_PAD * 2 - 14, 22)))
         field.setStringValue_((box.current or "").lstrip("#"))
-        field.setPlaceholderString_("hex · Ink")
+        field.setPlaceholderString_("hex · empty is Ink")
         field.setFont_(NSFont.monospacedSystemFontOfSize_weight_(12, NSFontWeightRegular))
         field.setBezelStyle_(1)                     # rounded
         field.setDelegate_(box)
@@ -5620,18 +5715,14 @@ class KINOMAT(object):
         field.setAction_("hexTyped:")
         box.addSubview_(field)
         box.field = field
-        caption = NSTextField.labelWithString_("#")
-        caption.setFont_(NSFont.monospacedSystemFontOfSize_weight_(12, NSFontWeightRegular))
-        caption.setTextColor_(NSColor.secondaryLabelColor())
-        caption.setFrame_(((side - SWATCH_PAD - 118, SWATCH_PAD - 2), (12, 18)))
-        box.addSubview_(caption)
-        buttonW = (side - SWATCH_PAD * 2 - 12) / 3.0
-        for k, (title, action) in enumerate((("Ink", "inkClicked:"),
-                                             ("Custom…", "customClicked:"),
+        y += 22 + 8
+        # no Ink button ("togli ink"): an empty hex field puts the letter
+        # back in Ink. Custom… is now Color… ("custom cambia in color")
+        buttonW = (side - SWATCH_PAD * 2 - 6) / 2.0
+        for k, (title, action) in enumerate((("Color…", "customClicked:"),
                                              ("Clear all", "clearClicked:"))):
             button = NSButton.alloc().initWithFrame_(
-                ((SWATCH_PAD + k * (buttonW + 6), height - SWATCH_PAD - 24),
-                 (buttonW, 24)))
+                ((SWATCH_PAD + k * (buttonW + 6), y), (buttonW, 24)))
             button.setTitle_(title)
             button.setBezelStyle_(1)                # rounded
             button.setControlSize_(1)               # small
@@ -5689,6 +5780,30 @@ class KINOMAT(object):
             field = getattr(box, "field", None)
             if field is not None and not typed:
                 field.setStringValue_((box.current or "").lstrip("#"))
+        self.settingsChanged()
+
+    def setsOfLetter(self, letter):
+        """The stylistic sets the font has for this letter, asked once per
+        font and letter."""
+        cache = getattr(self, "setsCache", None)
+        if cache is None or cache.get("font") is not self.baseFont:
+            cache = self.setsCache = {"font": self.baseFont}
+        if letter not in cache:
+            cache[letter] = stylisticSetsOf(self.baseFont, letter)
+        return cache[letter]
+
+    def letterSetPicked(self, tag):
+        """A stylistic set for the letter the box is open for, None for the
+        plain letter."""
+        index = self.letterPick
+        if index is None:
+            return
+        if self.letterSets is None:
+            self.letterSets = {}
+        if tag:
+            self.letterSets[index] = tag
+        else:
+            self.letterSets.pop(index, None)
         self.settingsChanged()
 
     def letterHexTyped(self, text, live):
@@ -7077,6 +7192,9 @@ class KINOMAT(object):
             # the letters' own colours, by where they stand in the text
             "letters": {str(index): colour for index, colour in
                         sorted(self.letterHexes.items())},
+            # and their own stylistic sets
+            "sets": {str(index): tag for index, tag in
+                     sorted((self.letterSets or {}).items())},
             "alternate": bool(self.alternateCheck.on),
             "lanes": lanes,
             # where it is: a project is settings, the file stays where it was
@@ -7414,6 +7532,15 @@ class KINOMAT(object):
             # the letters' own colours belong to this text: they are read with
             # it, and the text they were counted on is this one
             self.letterHexes = {}
+            self.letterSets = {}
+            for key, tag in (data.get("sets") or {}).items() \
+                    if isinstance(data.get("sets"), dict) else ():
+                try:
+                    index = int(key)
+                except (TypeError, ValueError):
+                    continue
+                if tag in STYLISTIC_SETS:
+                    self.letterSets[index] = tag
             letters = data.get("letters")
             if isinstance(letters, dict):
                 for key, colour in letters.items():
