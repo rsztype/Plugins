@@ -619,8 +619,25 @@ def hexFromCGColor(color):
     return hexFromNSColor(ns) if ns is not None else None
 
 
+_RTL_STYLE = []
+
+
+def rtlStyle():
+    """A paragraph read from right to left (1.26, 24-12-2026: "una opzione
+    rtl text sotto il campo text"). CoreText reads its NSParagraphStyle under
+    the same key, so the bidi algorithm starts from the right: the punctuation
+    and the numbers between words land where a reader of Arabic or Hebrew
+    expects them."""
+    if not _RTL_STYLE:
+        from AppKit import NSWritingDirectionRightToLeft
+        style = NSMutableParagraphStyle.alloc().init()
+        style.setBaseWritingDirection_(NSWritingDirectionRightToLeft)
+        _RTL_STYLE.append(style)
+    return _RTL_STYLE[0]
+
+
 def _line(txt, ctfont, color, kern=0.0, colourAt=None, base=0, setAt=None,
-          fontFor=None):
+          fontFor=None, rtl=False):
     """A line of text, ready to draw. colourAt holds the letters that have a
     colour of their own, by where they stand in the whole text; base is where
     this piece starts in it. The rest are in color. The stroke colour goes
@@ -634,6 +651,8 @@ def _line(txt, ctfont, color, kern=0.0, colourAt=None, base=0, setAt=None,
              CoreText.kCTForegroundColorAttributeName: color}
     if kern:
         attrs[CoreText.kCTKernAttributeName] = kern
+    if rtl:
+        attrs[NSParagraphStyleAttributeName] = rtlStyle()
     if fontFor is None:
         setAt = None
     if not colourAt and not setAt:
@@ -655,6 +674,35 @@ def _line(txt, ctfont, color, kern=0.0, colourAt=None, base=0, setAt=None,
                 CoreText.kCTFontAttributeName, fontFor(tag), (at, units))
         at += units
     return CoreText.CTLineCreateWithAttributedString(astr)
+
+
+def rtlBoxes(line, txt):
+    """(index in txt, left, right) of each letter of a line, from its glyphs:
+    a glyph's place and advance, given to the letter it was made from. A
+    ligature's glyph goes to its first letter. Spaces are left out, as the
+    click boxes leave them out."""
+    unitToChar, at = {}, 0
+    for j, ch in enumerate(txt):
+        for u in range(len(ch.encode("utf-16-le")) // 2):
+            unitToChar[at + u] = j
+        at += len(ch.encode("utf-16-le")) // 2
+    spans = {}
+    for run in CoreText.CTLineGetGlyphRuns(line):
+        count = CoreText.CTRunGetGlyphCount(run)
+        if not count:
+            continue
+        indices = CoreText.CTRunGetStringIndices(run, (0, count), None) or ()
+        places = CoreText.CTRunGetPositions(run, (0, count), None) or ()
+        widths = CoreText.CTRunGetAdvances(run, (0, count), None) or ()
+        for g in range(min(len(indices), len(places), len(widths))):
+            j = unitToChar.get(int(indices[g]))
+            if j is None or txt[j].isspace():
+                continue
+            x0 = places[g].x
+            x1 = x0 + widths[g].width
+            lo, hi = spans.get(j, (x0, x1))
+            spans[j] = (min(lo, x0, x1), max(hi, x0, x1))
+    return [(j, lo, hi) for j, (lo, hi) in sorted(spans.items())]
 
 
 STYLISTIC_SETS = ["ss%02d" % n for n in range(1, 21)]
@@ -918,7 +966,8 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
                 backdrop=None, zoom=1.0, turn=0.0, bright=0.0, contrast=0.0,
                 ink=None, features=None, textTurn=0.0, outlines=False,
                 letterColours=None, starts=None, hits=None, ghosts=None,
-                opacity=1.0, pieceAt=None, record=None, letterSets=None):
+                opacity=1.0, pieceAt=None, record=None, letterSets=None,
+                rtl=False):
     """A frame of the film, as a CGImage.
 
     record, a dict, is filled with what the frame is made of, for the HTML
@@ -1056,7 +1105,7 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
                              variedFont(baseFont, size * scale, variations,
                                         features),
                              fgColor, kern, letterColours, base,
-                             letterSets, fontFor)
+                             letterSets, fontFor, rtl)
                 wid = CoreText.CTLineGetTypographicBounds(line, None, None, None)[0]
                 drawn.append((line, wid, piece, base, size * scale,
                               variations, kern))
@@ -1071,7 +1120,13 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
                 x = w - margin - total
             else:
                 x = (w - total) / 2.0
+            if rtl:
+                # RTL text (1.26): the first piece stands at the right end of
+                # the line and the next ones go leftwards, over the same width
+                x += total + kern
             for line, wid, piece, first, body, variations, kern in drawn:
+                if rtl:
+                    x -= wid
                 if record is not None:
                     record["pieces"].append({
                         "x": x, "y": y, "size": body, "kern": kern,
@@ -1090,8 +1145,17 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
                     # descent
                     _, up, down, _ = CoreText.CTLineGetTypographicBounds(
                         line, None, None, None)
+                    if rtl:
+                        # in a right-to-left line the caret offsets of a
+                        # letter's two edges can fall on the same point: the
+                        # glyphs' own places and advances say where each
+                        # letter stands (1.26)
+                        for b in rtlBoxes(line, piece):
+                            idx, x0, x1 = b
+                            hits.append((first + idx, x + x0, x + x1,
+                                         y - down, y + up))
                     at = 0
-                    for j, ch in enumerate(piece):
+                    for j, ch in enumerate("" if rtl else piece):
                         units = len(ch.encode("utf-16-le")) // 2
                         if not ch.isspace():
                             x0 = CoreText.CTLineGetOffsetForStringIndex(line, at, None)[0]
@@ -1111,7 +1175,8 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
                         CoreText.CTRunDraw(run, ctx, (0, 0))
                 else:
                     CoreText.CTLineDraw(line, ctx)
-                x += wid
+                if not rtl:
+                    x += wid
 
         if outlines:
             Quartz.CGContextSetTextDrawingMode(ctx, Quartz.kCGTextFill)
@@ -3856,7 +3921,9 @@ class KINOMAT(object):
         y = self.sectionTitle("hdText", GUTTER, self.divider("div0", y + 8),
                               "TEXT")
         # the font's own name, which is what you want to look at first
-        self.w.text = vanilla.TextEditor((GUTTER, y, COL_W - GUTTER * 2, 80),
+        # 62 and not 80 since 1.26: RTL text sits under the field, in the room
+        # the field gave up, so nothing below moves
+        self.w.text = vanilla.TextEditor((GUTTER, y, COL_W - GUTTER * 2, 62),
                                          openingText(self.font),
                                          callback=self.settingsChanged,
                                          checksSpelling=False)
@@ -3882,6 +3949,19 @@ class KINOMAT(object):
         frame.setBorderWidth_(1.0)
         frame.setBorderColor_(LINE_FIELD.CGColor())
         frame.setMasksToBounds_(True)
+        # 1.26, 24-12-2026: "una opzione rtl text sotto il campo text"
+        # on the right ("lo allinerei a destra"), in one column with Fit width
+        self.rtlCheck = self.check("rtlBox", FIELD_X + 74, y + 66, 100,
+                                   "RTL text", False, self.rtlToggled,
+                                   height=20)
+        try:
+            self.w.rtlBox.getNSView().setToolTip_(
+                "Right to left: the line is read from the right, for Arabic, "
+                "Hebrew and the like. Punctuation and numbers land where "
+                "that reader expects them, and pieces (Letters, Words) are "
+                "laid out from the right.")
+        except Exception:
+            pass
         y += 92
 
         self.rowLabel("lbSize", y, "Size")
@@ -4799,6 +4879,7 @@ class KINOMAT(object):
             "track": self.clamped(self.w.track, 0, -300, 1000),
             "textTurn": self.clamped(self.w.textTurn, 0, -180, 180),
             "outlines": bool(self.outlineCheck.on),
+            "rtl": bool(self.rtlCheck.on),
             "opacity": self.clamped(self.w.opacity, 100, 0, 100) / 100.0,
             "align": ALIGNMENTS[self.alignIndex],
             # clig goes with liga: a contextual ligature is a ligature, and
@@ -5434,7 +5515,7 @@ class KINOMAT(object):
                            c.get("letterColours"), starts, hits, ghosts,
                            c.get("opacity", 1.0),
                            self.shuffleValues if c.get("shuffle") else None,
-                           record, c.get("letterSets"))
+                           record, c.get("letterSets"), c.get("rtl", False))
 
     # -- preview -------------------------------------------------------------
 
@@ -5565,6 +5646,31 @@ class KINOMAT(object):
         self.alignIndex = index
         self.paintAlign()
         self.settingsChanged()
+
+    def rtlToggled(self, sender=None):
+        self.paintTextDirection()
+        self.settingsChanged()
+
+    def paintTextDirection(self):
+        """The TEXT field reads the way the film does: with RTL text on, from
+        the right, so what is typed there looks like what is filmed."""
+        from AppKit import (NSWritingDirectionLeftToRight,
+                            NSWritingDirectionRightToLeft,
+                            NSTextAlignmentNatural)
+        rtl = bool(getattr(self, "rtlCheck", None) and self.rtlCheck.on)
+        try:
+            editor = self.w.text.getNSTextView()
+            way = (NSWritingDirectionRightToLeft if rtl
+                   else NSWritingDirectionLeftToRight)
+            editor.setBaseWritingDirection_(way)
+            editor.setAlignment_(NSTextAlignmentRight if rtl
+                                 else NSTextAlignmentNatural)
+            whole = (0, editor.string().length())
+            editor.setBaseWritingDirection_range_(way, whole)
+            editor.setAlignment_range_(NSTextAlignmentRight if rtl
+                                       else NSTextAlignmentNatural, whole)
+        except Exception:
+            pass
 
     def paintAlign(self):
         for i, control in enumerate(self.alignButtons):
@@ -7172,6 +7278,7 @@ class KINOMAT(object):
             "dlig": bool(self.dligCheck.on),
             "tracking": self.num(self.w.track, 0.0),
             "textRotate": self.num(self.w.textTurn, 0.0),
+            "rtl": bool(self.rtlCheck.on),
             "outlines": bool(self.outlineCheck.on),
             "onion": bool(self.onionCheck.on),
             "onionGhosts": int(round(self.num(self.w.onion, 4))),
@@ -7560,6 +7667,8 @@ class KINOMAT(object):
         tick("dlig", self.dligCheck)
         number("tracking", "track")
         number("textRotate", "textTurn")
+        tick("rtl", self.rtlCheck)
+        self.paintTextDirection()
         tick("outlines", self.outlineCheck)
         tick("onion", self.onionCheck)
         number("onionGhosts", "onion", True)
