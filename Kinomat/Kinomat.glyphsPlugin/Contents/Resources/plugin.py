@@ -4017,13 +4017,20 @@ class KINOMAT(object):
         # and as the font asks; dlig is off, because a discretionary ligature
         # is one the designer wants asked for, not taken.
         self.rowLabel("lbLiga", y, "Ligatures")
-        self.ligaCheck = self.check("ligaBox", FIELD_X, y, 62, "liga", True,
+        # calt beside liga (1.27, 26-12-2026: "aggiungere calt vicino liga"):
+        # on, as CoreText and the font have it; three boxes share the row
+        self.ligaCheck = self.check("ligaBox", FIELD_X, y, 49, "liga", True,
                                     self.settingsChanged)
-        self.dligCheck = self.check("dligBox", FIELD_X + 68, y, 62, "dlig",
+        self.caltCheck = self.check("caltBox", FIELD_X + 50, y, 49, "calt",
+                                    True, self.settingsChanged)
+        self.dligCheck = self.check("dligBox", FIELD_X + 100, y, 49, "dlig",
                                     False, self.settingsChanged)
         for box, says in ((self.ligaCheck, "Standard ligatures, liga and clig "
                                            "with it: the ones the font means "
                                            "to use on their own."),
+                          (self.caltCheck, "Contextual alternates, calt: "
+                                           "letters that change with their "
+                                           "neighbours."),
                           (self.dligCheck, "Discretionary ligatures, dlig: the "
                                            "ones a font offers and waits to be "
                                            "asked for.")):
@@ -4886,6 +4893,7 @@ class KINOMAT(object):
             # nobody wants two tick boxes to say one thing
             "features": {"liga": bool(self.ligaCheck.on),
                          "clig": bool(self.ligaCheck.on),
+                         "calt": bool(self.caltCheck.on),
                          "dlig": bool(self.dligCheck.on)},
             "bg": cgColorFromNSColor(self.w.bg.get()),
             "fg": cgColorFromNSColor(self.w.fg.get()),
@@ -7275,6 +7283,7 @@ class KINOMAT(object):
             "leading": self.num(self.w.lead, 110.0),
             "cycle": bool(self.cycleCheck.on),
             "liga": bool(self.ligaCheck.on),
+            "calt": bool(self.caltCheck.on),
             "dlig": bool(self.dligCheck.on),
             "tracking": self.num(self.w.track, 0.0),
             "textRotate": self.num(self.w.textTurn, 0.0),
@@ -7664,6 +7673,7 @@ class KINOMAT(object):
         number("leading", "lead")
         tick("cycle", self.cycleCheck)
         tick("liga", self.ligaCheck)
+        tick("calt", self.caltCheck)
         tick("dlig", self.dligCheck)
         number("tracking", "track")
         number("textRotate", "textTurn")

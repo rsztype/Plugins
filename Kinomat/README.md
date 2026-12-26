@@ -1,6 +1,6 @@
 # 🎥 Kinomat
 
-**Version 1.26** — for Glyphs 3 and 4, macOS 10.15 or later.
+**Version 1.27** — for Glyphs 3 and 4, macOS 10.15 or later.
 
 By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
@@ -57,7 +57,7 @@ A document with axes films its **variable font export** from *Font Info ▸ Expo
 | `Size` | in points, on the canvas — with **Fit width** it is set for you, as wide as the canvas allows, and the field is hidden |
 | `Leading` · `Track` | the distance between lines, as a percentage · letter-spacing, per thousand of the em, on top of the font's own kerning |
 | `Rotate` · align | turns the text, in degrees, around the middle of the canvas · left, centre, right |
-| `Ligatures` | **liga** standard ones, clig with them · **dlig** the discretionary ones. Measured as they are drawn |
+| `Ligatures` | **liga** standard ones, clig with them · **calt** contextual alternates, letters that change with their neighbours · **dlig** the discretionary ones. Measured as they are drawn |
 | `Outlines` | the letters drawn as outlines only, in the Ink colour |
 | `Onion` | onion skin: the frames just gone by stay behind the text as fading ghosts, one every 0.1 s — how many, 1 to 30, in the field. In the preview and in every export |
 | a letter's set and colour | click a letter on the stage and its box opens. *OpenType*, when the font has stylistic sets for that letter: *Default*, *ss01*, *ss02*… switch that letter alone. *Color*: a hex to type, or any colour from the system's panel with *Color…*; an empty field gives back the Ink colour, *Clear all* does it for every letter. Both stay with the letter as the text is edited, are saved in the project and come out in every export |
