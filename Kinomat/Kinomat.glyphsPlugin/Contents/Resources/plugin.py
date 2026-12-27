@@ -2342,8 +2342,9 @@ def cacheKey(font):
             if parent.isDocumentEdited():
                 return None
             changes = "saved"
-        return "%s|%s|%s|%s" % (path, os.path.getmtime(path), changes,
-                                font.familyName)
+        # and the version of the plugin: a new one may export another way
+        return "%s|%s|%s|%s|%s" % (path, os.path.getmtime(path), changes,
+                                   font.familyName, VERSION)
     except Exception:
         return None
 
@@ -2690,6 +2691,10 @@ def partOfFont(font, folder, master, names, setting, generate):
 
 
 BRACKET_RULES = "axisRules"
+# where Glyphs keeps the switches of the bracket layers in the font it writes,
+# and the place for them: rclt runs together with calt, and after it
+BRACKET_FEATURE = "Feature for Feature Variations"
+AFTER_CALT = "rclt"
 
 
 def bracketLimits(layer):
@@ -2707,9 +2712,10 @@ def bracketLimits(layer):
     return [rule for rule in rules if rule]
 
 
-def bracketsAstray(glyph):
-    """Whether a glyph with brackets has some that say nothing, or one on the
-    layer of a master: the orders the variable font export gets wrong."""
+def bracketsOf(glyph):
+    """(ruled, astray): whether a glyph has brackets, and whether some of them
+    say nothing or sit on the layer of a master — the orders the variable font
+    export gets wrong."""
     ruled = empty = onMaster = False
     for layer in glyph.layers:
         limits = bracketLimits(layer)
@@ -2718,7 +2724,7 @@ def bracketsAstray(glyph):
         empty = empty or not limits
         ruled = ruled or bool(limits)
         onMaster = onMaster or bool(limits and layer.isMasterLayer)
-    return ruled and (empty or onMaster)
+    return ruled, ruled and (empty or onMaster)
 
 
 def orderBrackets(glyph):
@@ -2748,10 +2754,23 @@ def orderBrackets(glyph):
             del layer.attributes[BRACKET_RULES]
 
 
+def switchAfterCalt(font):
+    """
+    The brackets switch after the contextual alternates. Glyphs writes them in
+    rlig, which in Arabic runs before calt: a yeh that calt puts after a reh
+    came too late for its own bracket, and kept one shape at every width
+    (1.29, 27-12-2026). Only ever called on a copy of the font.
+    """
+    font.customParameters[BRACKET_FEATURE] = AFTER_CALT
+    for instance in font.instances:
+        if instance.customParameters[BRACKET_FEATURE] is not None:
+            instance.customParameters[BRACKET_FEATURE] = AFTER_CALT
+
+
 def bracketsInOrder(font):
     """
-    The font to export from: the document's own, or a copy of it with its
-    bracket layers in the order the export reads.
+    The font to export from: the document's own when it has no brackets, or a
+    copy of it whose brackets switch where the Edit view switches them.
 
     Glyphs lets the layer of a master carry the rule, 100-100 [wd<220], with
     the plain shape below it as []. Its Edit view switches between the two at
@@ -2761,12 +2780,14 @@ def bracketsInOrder(font):
     The document itself is never touched.
     """
     try:
-        names = [glyph.name for glyph in font.glyphs if bracketsAstray(glyph)]
-        if not names:
+        found = [(glyph.name,) + bracketsOf(glyph) for glyph in font.glyphs]
+        if not any(ruled for name, ruled, astray in found):
             return font
         twin = font.copy()
-        for name in names:
-            orderBrackets(twin.glyphs[name])
+        for name, ruled, astray in found:
+            if astray:
+                orderBrackets(twin.glyphs[name])
+        switchAfterCalt(twin)
         return twin
     except Exception as trouble:
         print("Kinomat \u2014 bracket layers exported as they are: %s" % trouble)
