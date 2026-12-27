@@ -28,8 +28,9 @@ from AppKit import (NSColor, NSImage, NSTimer, NSColorSpace,
     NSTextAlignmentCenter, NSTextField, NSAppearance, NSKernAttributeName,
     NSForegroundColorAttributeName, NSFontWeightSemibold, NSFontWeightBold,
     NSFocusRingTypeNone, NSBaselineOffsetAttributeName,
-    NSEvent, NSEventMaskKeyDown, NSTextView, NSScreen,
+    NSEvent, NSEventMaskKeyDown, NSEventMaskLeftMouseDown, NSTextView, NSScreen,
     NSEventModifierFlagShift, NSEventModifierFlagOption,
+    NSEventModifierFlagCommand, NSEventModifierFlagControl,
     NSApplication, NSEventMaskAny, NSEventTypeLeftMouseDown,
     NSEventTypeLeftMouseUp, NSEventTypeLeftMouseDragged,
     NSEventTypeRightMouseDown, NSEventTypeRightMouseUp,
@@ -2694,6 +2695,8 @@ def partOfFont(font, folder, master, names, setting, generate):
     return path, error, frozenset(names)
 
 
+SPACE_KEY = 49                      # the same on every keyboard layout
+
 BRACKET_RULES = "axisRules"
 # where Glyphs keeps the switches of the bracket layers in the font it writes,
 # and the place for them: rclt runs together with calt, and after it
@@ -4498,6 +4501,7 @@ class KINOMAT(object):
         y = laneY + 8
         self.pill("play", laneX, y, 30, 30, "", self.togglePlay,
                   fill=ACCENT, colour=NSColor.whiteColor(), radius=8)
+        self.w.play.getNSButton().setToolTip_("Play or pause \u00b7 space bar")
         self.showTransport()
         scrubX = laneX + 42
         scrubW = laneR - 108 - scrubX
@@ -4768,7 +4772,7 @@ class KINOMAT(object):
         self.togglePlay()
 
 
-    # -- arrows on a field ---------------------------------------------------
+    # -- the keyboard: arrows on a field, the space bar ------------------------
 
     def startStepping(self):
         """
@@ -4779,15 +4783,24 @@ class KINOMAT(object):
         reaching inside anything vanilla owns. It returns None for an event it
         has handled, which is how AppKit is told to stop passing it on — the
         caret would otherwise jump to the other end of the line as well.
+
+        The space bar comes the same way, and the presses of the mouse only to
+        know when the TEXT box has been left.
         """
+        self.stopStepping()                 # twice listening is twice playing
+
         def handler(event):
             try:
-                return None if self.stepEvent(event) else event
+                if event.type() == NSEventTypeLeftMouseDown:
+                    self.leaveText(event)
+                    return event
+                used = self.stepEvent(event) or self.spaceEvent(event)
+                return None if used else event
             except Exception:
                 return event
         try:
             self.stepMonitor = NSEvent.addLocalMonitorForEventsMatchingMask_handler_(
-                NSEventMaskKeyDown, handler)
+                NSEventMaskKeyDown | NSEventMaskLeftMouseDown, handler)
         except Exception:
             self.stepMonitor = None
 
@@ -4831,6 +4844,45 @@ class KINOMAT(object):
             if box == campo:
                 return box, control, callback
         return None
+
+    def spaceEvent(self, event):
+        """
+        True if the space bar was used to play or pause the film (1.32,
+        27-12-2026: "space bar deve pausare l'animazione"). Not while the TEXT
+        box is written in, where it is a space; in a number it has nothing
+        else to do.
+        """
+        if event.keyCode() != SPACE_KEY or event.modifierFlags() & (
+                NSEventModifierFlagCommand | NSEventModifierFlagControl |
+                NSEventModifierFlagOption | NSEventModifierFlagShift):
+            return False
+        window = self.w.getNSWindow()
+        if window is None or not window.isKeyWindow():
+            return False
+        if window.firstResponder() == self.w.text.getNSTextView():
+            return False
+        # held down it says it once; with a film being written nothing moves
+        if not event.isARepeat() and not self.exporting:
+            self.togglePlay()
+        return True
+
+    def leaveText(self, event):
+        """
+        A press of the mouse outside the TEXT box takes the caret out of it.
+        AppKit leaves it there when the click lands on something that is not
+        written in, and the space bar would go on typing spaces.
+        """
+        window = self.w.getNSWindow()
+        editor = self.w.text.getNSTextView()
+        if window is None or event.window() != window \
+                or window.firstResponder() != editor:
+            return
+        content = window.contentView()
+        under = content.hitTest_(content.superview().convertPoint_fromView_(
+            event.locationInWindow(), None))
+        if under is None or not under.isDescendantOf_(
+                self.w.text.getNSScrollView()):
+            window.makeFirstResponder_(None)
 
     def stepEvent(self, event):
         """True se la freccia e stata usata per cambiare un numero."""

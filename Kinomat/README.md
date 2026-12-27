@@ -1,6 +1,6 @@
 # 🎥 Kinomat
 
-**Version 1.31** — for Glyphs 3 and 4, macOS 10.15 or later.
+**Version 1.32** — for Glyphs 3 and 4, macOS 10.15 or later.
 
 By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
@@ -129,6 +129,8 @@ Nothing is stored on your Mac to tell your copy apart, and nothing else is colle
 ### Requirements
 
 Glyphs 3 or Glyphs 4, macOS 10.15 or later. MP4 and GIF are written by the system's own encoders, so nothing else has to be installed.
+
+The **space bar** plays and pauses the film. While you write in the text box it is a space: click anywhere else in the panel and it is the film’s again.
 
 The preview plays while the panel is the window in front, and waits where it was when you work elsewhere, so Kinomat costs nothing in the background.
 
