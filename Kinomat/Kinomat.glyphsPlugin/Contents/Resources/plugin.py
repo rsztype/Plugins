@@ -1703,18 +1703,22 @@ def writeJPEG(path, image, quality=0.9):
     return Quartz.CGImageDestinationFinalize(dest)
 
 
-def htmlWriter():
-    """kinomat_html, the page writer, from beside this file. Loaded by its
-    path rather than imported by name: Glyphs and the tests each load
-    plugin.py their own way, and a module called the same in another plug-in
-    must never be taken for it."""
+def besideThis(name):
+    """A module from beside this file. Loaded by its path rather than imported
+    by name: Glyphs and the tests each load plugin.py their own way, and a
+    module called the same in another plug-in must never be taken for it."""
     import importlib.util
     here = os.path.dirname(os.path.abspath(__file__))
     spec = importlib.util.spec_from_file_location(
-        "kinomat_html", os.path.join(here, "kinomat_html.py"))
+        name, os.path.join(here, name + ".py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def htmlWriter():
+    """kinomat_html, the page writer."""
+    return besideThis("kinomat_html")
 
 
 def writeMP4(path, images, fps, w, h, wantHEVC=False):
@@ -2752,6 +2756,30 @@ def orderBrackets(glyph):
     for layer in list(glyph.layers):
         if bracketLimits(layer) == []:
             del layer.attributes[BRACKET_RULES]
+    bracketEveryMaster(glyph)
+
+
+def bracketEveryMaster(glyph):
+    """
+    Every rule of a glyph on every master. One without a bracket keeps its own
+    shape under the rule, so a copy of it says the same; but Glyphs reads the
+    layers one after the other, and when it met such a master before the first
+    bracket it dropped all the brackets of the glyph, without a word: a
+    teh whose 670 masters came first (1.31, 27-12-2026).
+    """
+    ruled = [layer for layer in glyph.layers if bracketLimits(layer)]
+    rules = {str(layer.attributes[BRACKET_RULES]): layer.attributes[BRACKET_RULES]
+             for layer in ruled}
+    there = {(layer.associatedMasterId, str(layer.attributes[BRACKET_RULES]))
+             for layer in ruled}
+    for master in glyph.parent.masters:
+        for said, rule in sorted(rules.items()):
+            if (master.id, said) in there:
+                continue
+            same = glyph.layers[master.id].copy()
+            same.associatedMasterId = master.id
+            same.attributes[BRACKET_RULES] = rule
+            glyph.layers.append(same)
 
 
 def switchAfterCalt(font):
@@ -2765,6 +2793,24 @@ def switchAfterCalt(font):
     for instance in font.instances:
         if instance.customParameters[BRACKET_FEATURE] is not None:
             instance.customParameters[BRACKET_FEATURE] = AFTER_CALT
+
+
+def switchEverywhere(path):
+    """
+    The switches of the brackets in every script of the font just exported:
+    Glyphs registers them for the Languagesystems of the document alone, and
+    an Arabic declared only in the features never met them (1.30, 27-12-2026:
+    "deve funzionare anche con i bracket layers"). The file is Kinomat's own;
+    one that cannot be read stays as it came out.
+    """
+    try:
+        with open(path, "rb") as handle:
+            font = besideThis("kinomat_gsub").reachingFont(handle.read())
+        if font is not None:
+            with open(path, "wb") as handle:
+                handle.write(font)
+    except Exception as trouble:
+        print("Kinomat \u2014 bracket switches left as exported: %s" % trouble)
 
 
 def bracketsInOrder(font):
@@ -2785,7 +2831,7 @@ def bracketsInOrder(font):
             return font
         twin = font.copy()
         for name, ruled, astray in found:
-            if astray:
+            if ruled:
                 orderBrackets(twin.glyphs[name])
         switchAfterCalt(twin)
         return twin
@@ -2810,6 +2856,7 @@ def exportFont(font, master=None, needed=None, setting=None):
     del LEFT_OUT[:]
     del LEFT_MASTERS[:]
     off = []                       # masters left out, once they are known
+    spared = []                    # and those a font with brackets holds on to
     document = font                # what the cache is keyed on
     if master is None and needed is None:
         # letters with brackets take the whole font out, see neededGlyphs()
@@ -2820,7 +2867,13 @@ def exportFont(font, master=None, needed=None, setting=None):
         path, error = _generateOnce(font, folder, master, keep, setting, off)
         if not path and master is None and not off:
             odd = foreignMasters(font, setting, error)
-            if odd:
+            if odd and font is not document:
+                # a font with brackets goes out whole, and one letter left half
+                # drawn, nothing to do with the film, threw six masters of nine
+                # out and the axis of the brackets with them: that letter stays
+                # out first, the masters only if it is not enough (1.30)
+                spared[:] = odd
+            elif odd:
                 off[:] = odd
                 LEFT_MASTERS[:] = odd
                 print("Kinomat \u2014 masters left out of the variable font, "
@@ -2867,6 +2920,13 @@ def exportFont(font, master=None, needed=None, setting=None):
                       "TrueType: %s" % ", ".join(sorted(left)))
                 break
 
+    if not path and spared:
+        off[:] = LEFT_MASTERS[:] = spared
+        print("Kinomat \u2014 masters left out of the variable font, "
+              "drawn another way from the rest: %s" % ", ".join(spared))
+        clearFolder(folder)
+        path, error = _generateOnce(font, folder, master, None, setting, off)
+
     if not path:
         if master is not None:
             raise Exception("Font export failed.\n%s"
@@ -2875,6 +2935,9 @@ def exportFont(font, master=None, needed=None, setting=None):
         raise Exception("Variable font export failed.\n%s"
                         % (error or "Check that the document has a variable "
                                     "instance in Font Info ▸ Exports."))
+
+    if font is not document:        # it has brackets, see bracketsInOrder()
+        switchEverywhere(path)
 
     key = fontKey(document, master, setting)
     if key:

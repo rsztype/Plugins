@@ -1,6 +1,6 @@
 # 🎥 Kinomat
 
-**Version 1.29** — for Glyphs 3 and 4, macOS 10.15 or later.
+**Version 1.31** — for Glyphs 3 and 4, macOS 10.15 or later.
 
 By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
