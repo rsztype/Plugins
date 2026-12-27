@@ -2689,6 +2689,90 @@ def partOfFont(font, folder, master, names, setting, generate):
     return path, error, frozenset(names)
 
 
+BRACKET_RULES = "axisRules"
+
+
+def bracketLimits(layer):
+    """What a layer's bracket says, axis by axis: None for a layer with no
+    bracket, an empty list for one that is there and says nothing — the []
+    of the Layers palette."""
+    try:
+        rules = layer.attributes[BRACKET_RULES]
+    except Exception:
+        rules = None
+    if rules is None:
+        return None
+    if hasattr(rules, "values"):
+        rules = rules.values()
+    return [rule for rule in rules if rule]
+
+
+def bracketsAstray(glyph):
+    """Whether a glyph with brackets has some that say nothing, or one on the
+    layer of a master: the orders the variable font export gets wrong."""
+    ruled = empty = onMaster = False
+    for layer in glyph.layers:
+        limits = bracketLimits(layer)
+        if limits is None:
+            continue
+        empty = empty or not limits
+        ruled = ruled or bool(limits)
+        onMaster = onMaster or bool(limits and layer.isMasterLayer)
+    return ruled and (empty or onMaster)
+
+
+def orderBrackets(glyph):
+    """
+    The brackets of a glyph in the order the export reads: the plain shape on
+    the layer of the master, the one with the rule below it, and no bracket
+    that says nothing. Only ever called on a copy of the font.
+    """
+    for master in glyph.parent.masters:
+        main = glyph.layers[master.id]
+        if not bracketLimits(main):
+            continue
+        plain = [layer for layer in glyph.layers
+                 if layer.associatedMasterId == master.id
+                 and layer.layerId != master.id and bracketLimits(layer) == []]
+        if len(plain) != 1:
+            continue                # no telling which shape is the plain one
+        spare = plain[0].layerId
+        ruled, normal = main.copy(), plain[0].copy()
+        del glyph.layers[spare]
+        normal.layerId = normal.associatedMasterId = master.id
+        glyph.layers[master.id] = normal
+        ruled.layerId, ruled.associatedMasterId = spare, master.id
+        glyph.layers.append(ruled)
+    for layer in list(glyph.layers):
+        if bracketLimits(layer) == []:
+            del layer.attributes[BRACKET_RULES]
+
+
+def bracketsInOrder(font):
+    """
+    The font to export from: the document's own, or a copy of it with its
+    bracket layers in the order the export reads.
+
+    Glyphs lets the layer of a master carry the rule, 100-100 [wd<220], with
+    the plain shape below it as []. Its Edit view switches between the two at
+    220; its variable font does not, and the dots of a yeh slid from one place
+    to the other through all the widths (1.28, 27-12-2026: "quello che deve
+    accadere è quello che accade nel video quando lui trascina lo slider").
+    The document itself is never touched.
+    """
+    try:
+        names = [glyph.name for glyph in font.glyphs if bracketsAstray(glyph)]
+        if not names:
+            return font
+        twin = font.copy()
+        for name in names:
+            orderBrackets(twin.glyphs[name])
+        return twin
+    except Exception as trouble:
+        print("Kinomat \u2014 bracket layers exported as they are: %s" % trouble)
+        return font
+
+
 def exportFont(font, master=None, needed=None, setting=None):
     """
     Export the font to a temporary folder, as (path, kept): the variable font,
@@ -2705,6 +2789,10 @@ def exportFont(font, master=None, needed=None, setting=None):
     del LEFT_OUT[:]
     del LEFT_MASTERS[:]
     off = []                       # masters left out, once they are known
+    document = font                # what the cache is keyed on
+    if master is None and needed is None:
+        # letters with brackets take the whole font out, see neededGlyphs()
+        font = bracketsInOrder(font)
 
     def _generate(font, folder, master, keep, setting):
         # masters drawn another way first, glyphs only after (1.10)
@@ -2767,7 +2855,7 @@ def exportFont(font, master=None, needed=None, setting=None):
                         % (error or "Check that the document has a variable "
                                     "instance in Font Info ▸ Exports."))
 
-    key = fontKey(font, master, setting)
+    key = fontKey(document, master, setting)
     if key:
         try:
             with open(CACHE_KEY_FILE, "w") as f:

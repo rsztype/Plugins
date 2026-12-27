@@ -1,6 +1,6 @@
 # 🎥 Kinomat
 
-**Version 1.27** — for Glyphs 3 and 4, macOS 10.15 or later.
+**Version 1.28** — for Glyphs 3 and 4, macOS 10.15 or later.
 
 By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
@@ -46,7 +46,7 @@ The panel opens as you left it: every setting below is written down as you chang
 
 **FONT** — `Export` picks which of the document's variable exports is filmed, naming each one, with the family in front where they do not all make the same one. The row appears only when there is more than one to choose. Changing it rebuilds the lanes around the new axes and carries the rest of the panel across.
 
-A document with axes films its **variable font export** from *Font Info ▸ Exports*. A design space of one master and a **Virtual Master** (*Font Info ▸ Font ▸ Custom Parameters*), with the far end drawn in brace layers, is a variable font too: its axis gets a lane like any other. Without one, the panel opens on the static font of the master in front, with Size and Tracking for lanes, and the panel says so in orange beside the lanes. A variable export that fails — glyphs not compatible across masters — opens the same way, naming the glyphs.
+A document with axes films its **variable font export** from *Font Info ▸ Exports*. A design space of one master and a **Virtual Master** (*Font Info ▸ Font ▸ Custom Parameters*), with the far end drawn in brace layers, is a variable font too: its axis gets a lane like any other. Without one, the panel opens on the static font of the master in front, with Size and Tracking for lanes, and the panel says so in orange beside the lanes. A variable export that fails — glyphs not compatible across masters — opens the same way, naming the glyphs. Bracket layers switch where their rule says, as in the Edit view, whichever layer of the master carries the rule.
 
 **TEXT**
 
