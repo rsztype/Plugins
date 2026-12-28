@@ -175,31 +175,78 @@ def _checksum(data):
     return sum(struct.unpack(">%dL" % (len(data) // 4), data)) & 0xFFFFFFFF
 
 
-def reachingFont(data):
-    """The font file with the switches of its brackets in every script, or
-    None when it has none to put right. The bytes given are left alone."""
-    count = _u16(data, 4)
+def _tablesOf(data):
+    """[(tag, bytes)] of a font file, in the order of its directory."""
     tables = []
-    for i in range(count):
+    for i in range(_u16(data, 4)):
         tag, _, at, length = struct.unpack_from(">4sLLL", data, 12 + 16 * i)
         tables.append((tag, data[at:at + length]))
-    gsub = dict(tables).get(b"GSUB")
-    changed = reachingGSUB(gsub) if gsub else None
-    if changed is None:
-        return None
+    return tables
+
+
+def _fontOf(kind, tables):
+    """A font file of that kind (its first four bytes) out of its tables."""
+    count = len(tables)
+    power = count.bit_length() - 1
+    header = kind + struct.pack(">HHHH", count, 16 << power, power,
+                                16 * count - (16 << power))
     directory, body, headAt = b"", b"", None
     start = 12 + 16 * count
     for tag, table in tables:
-        if tag == b"GSUB":
-            table = changed
-        elif tag == b"head":
+        if tag == b"head":
             table = table[:8] + b"\0\0\0\0" + table[12:]
             headAt = start + len(body)
         directory += struct.pack(">4sLLL", tag, _checksum(table),
                                  start + len(body), len(table))
         body += table + b"\0" * (-len(table) % 4)
-    font = data[:12] + directory + body
+    font = header + directory + body
     if headAt is None:
         return font
     whole = struct.pack(">L", (CHECKSUM_MAGIC - _checksum(font)) & 0xFFFFFFFF)
     return font[:headAt + 8] + whole + font[headAt + 12:]
+
+
+def reachingFont(data):
+    """The font file with the switches of its brackets in every script, or
+    None when it has none to put right. The bytes given are left alone."""
+    tables = _tablesOf(data)
+    gsub = dict(tables).get(b"GSUB")
+    changed = reachingGSUB(gsub) if gsub else None
+    if changed is None:
+        return None
+    return _fontOf(data[:4], [(tag, changed if tag == b"GSUB" else table)
+                              for tag, table in tables])
+
+
+# ---- a font asked for by glyph --------------------------------------------
+
+# what sets a text: a font asked for by glyph is given letters already set
+SETTING = frozenset((b"GSUB", b"GPOS", b"GDEF", b"BASE", b"JSTF", b"kern",
+                     b"kerx", b"morx", b"mort", b"feat", b"DSIG"))
+
+
+def _cmapFrom(first, glyphs):
+    """A cmap that gives those glyphs to the characters from first on."""
+    last = first + len(glyphs) - 1
+    segments = 2                    # ours, and the one every cmap ends with
+    table = struct.pack(">HHHH", 2 * segments, 4, 1, 0)
+    table += struct.pack(">HHH", last, 0xFFFF, 0)
+    table += struct.pack(">HH", first, 0xFFFF)
+    table += struct.pack(">HH", 0, 1)
+    table += struct.pack(">HH", 2 * segments, 0)     # how far on the list is
+    table += struct.pack(">%dH" % len(glyphs), *glyphs)
+    table = struct.pack(">HHH", 4, 6 + len(table), 0) + table
+    records = b"".join(struct.pack(">HHL", platform, encoding, 4 + 8 * 2)
+                       for platform, encoding in ((0, 3), (3, 1)))
+    return struct.pack(">HH", 0, 2) + records + table
+
+
+def glyphFont(data, first, glyphs):
+    """
+    The font file with those glyphs, by number, on the characters from first
+    on, and nothing in it that sets a text: for a page that says which glyph
+    goes where, and must not have a browser think it over (1.33, 28-12-2026).
+    """
+    tables = [(tag, _cmapFrom(first, glyphs) if tag == b"cmap" else table)
+              for tag, table in _tablesOf(data) if tag not in SETTING]
+    return _fontOf(data[:4], tables)

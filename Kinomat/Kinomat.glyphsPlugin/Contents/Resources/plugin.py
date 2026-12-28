@@ -17,6 +17,7 @@ import struct
 import base64
 import tempfile
 import shutil
+import unicodedata
 
 import objc
 from AppKit import (NSColor, NSImage, NSTimer, NSColorSpace,
@@ -706,6 +707,68 @@ def rtlBoxes(line, txt):
     return [(j, lo, hi) for j, (lo, hi) in sorted(spans.items())]
 
 
+def readsFromRight(text):
+    """Whether there is a letter of a right-to-left script in it."""
+    return any(unicodedata.bidirectional(ch) in ("R", "AL") for ch in text)
+
+
+def settledGlyphs(line, txt, baseFont):
+    """
+    A line as CoreText set it, glyph by glyph, from left to right: (glyph, x,
+    y, #colour, letters, stretch), measured from where the line starts. The
+    HTML export of a right-to-left film writes these down, because a browser
+    does not set the line the same way: Safari does not join two Arabic
+    letters of different colours, tracking parts them, and the contextual
+    forms go with the joins (1.33, 28-12-2026: "in kinomat quando si esporta
+    non viene supportato rtl"). glyph is None where the font lacks the letters
+    and another font stepped in: only then are the letters given, for the page
+    to find a font for and to set by itself. stretch is 1 but for the kashida
+    CoreText puts between two joined letters that tracking has parted: it
+    draws it as wide as the gap.
+    """
+    def named(font):
+        return (CoreText.CTFontCopyFamilyName(font),
+                CoreText.CTFontGetGlyphCount(font))
+
+    own = named(baseFont)
+    join = CoreText.CTFontGetGlyphsForCharacters(baseFont, KASHIDA, None, 1)[1]
+    units = txt.encode("utf-16-le")            # CoreText counts in these
+    out = []
+    for run in CoreText.CTLineGetGlyphRuns(line):
+        count = CoreText.CTRunGetGlyphCount(run)
+        if not count:
+            continue
+        attrs = CoreText.CTRunGetAttributes(run)
+        colour = hexFromCGColor(
+            attrs.get(CoreText.kCTForegroundColorAttributeName))
+        font = attrs[CoreText.kCTFontAttributeName]
+        places = CoreText.CTRunGetPositions(run, (0, count), None)
+        if named(font) != own:
+            first, length = CoreText.CTRunGetStringRange(run)
+            text = units[2 * first:2 * (first + length)].decode("utf-16-le")
+            if text.strip():
+                out.append((None, places[0].x, 0.0, colour, text, 1.0))
+            continue
+        glyphs = CoreText.CTRunGetGlyphs(run, (0, count), None)
+        widths = CoreText.CTRunGetAdvances(run, (0, count), None)
+        indices = CoreText.CTRunGetStringIndices(run, (0, count), None)
+        for glyph, place, width, index in zip(glyphs, places, widths, indices):
+            letter = units[2 * index:2 * index + 2]
+            if letter in SPACES or glyph == NO_GLYPH:
+                continue
+            stretch = 1.0
+            if (glyph and glyph == join[0]
+                    and letter != KASHIDA.encode("utf-16-le")):
+                whole = CoreText.CTFontGetAdvancesForGlyphs(
+                    font, 0, [glyph], None, 1)[0]
+                stretch = width.width / whole if whole else 1.0
+            out.append((int(glyph), place.x, place.y, colour, "", stretch))
+    return out
+
+
+NO_GLYPH = 0xFFFF                   # CoreText's, for a glyph that was deleted
+KASHIDA = "\u0640"                  # the stroke that joins two Arabic letters
+SPACES = [ch.encode("utf-16-le") for ch in " \t\u00a0"]
 STYLISTIC_SETS = ["ss%02d" % n for n in range(1, 21)]
 
 
@@ -974,7 +1037,8 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
     record, a dict, is filled with what the frame is made of, for the HTML
     export: "pieces", each piece of text where CoreText set it, at its own
     size and axes; "sliders"; and what holds for the whole frame. With
-    record["bare"] the frame is the paper and the backdrop alone.
+    record["settled"] each piece has its "glyphs" too, see settledGlyphs().
+    With record["bare"] the frame is the paper and the backdrop alone.
 
     letterColours: the letters with a colour of their own, as CGColors keyed
     by where they stand in the text; starts: where each line starts in it.
@@ -1140,6 +1204,9 @@ def renderFrame(baseFont, w, h, lines, size, leadPct, variationsAt, progress,
                         "sets": [letterSets.get(first + j) if letterSets else None
                                  for j in range(len(piece))],
                         "alpha": layer})
+                    if record.get("settled"):
+                        record["pieces"][-1]["glyphs"] = settledGlyphs(
+                            line, piece, baseFont)
                 if hits is not None and starts is not None:
                     # each letter's box: across, from where it starts in the line
                     # to where the next one does; up, the line's own ascent and
@@ -7141,10 +7208,11 @@ class KINOMAT(object):
         self.syncConfig()
         cw, ch = self.cfg["canvas"]
         size, n, fps = self.cfg["size"], self.frameCount(), float(self.fps())
+        settled = bool(self.cfg.get("rtl") or readsFromRight(self.wantedLetters()))
 
         def frames():
             for k in range(n):
-                record = {}
+                record = {"settled": settled}
                 with objc.autorelease_pool():
                     self.renderAt(self.progressAt(k / float(n)), cw, ch, size,
                                   at=k / fps, phase=k / float(n), record=record)
@@ -7196,7 +7264,9 @@ class KINOMAT(object):
                 features=self.cfg.get("features"),
                 backdropPath=self.htmlBackdrop(scratch),
                 sliderLayout=(SLIDER_ROW, SLIDER_WIDTH, SLIDER_BOTTOM),
-                version=VERSION, title=self.defaultName())
+                version=VERSION, title=self.defaultName(),
+                label=self.w.text.get(),
+                glyphFont=besideThis("kinomat_gsub").glyphFont)
         except ExportCancelled:
             removeQuietly(path)
             return

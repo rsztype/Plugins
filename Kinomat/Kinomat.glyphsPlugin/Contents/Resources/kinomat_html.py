@@ -9,6 +9,10 @@ down as data, beside a small player that sets them again in the browser with
 the variable font, which travels in a folder next to the page. The letters
 stay text: sharp at any size, and a few kilobytes where a film is megabytes.
 
+A film that reads from the right is written down glyph by glyph instead, since
+no browser sets it as the film does: each glyph has a private letter of its
+own in the font beside the page, and a place of its own on the line.
+
 Nothing here knows about Glyphs or AppKit, so it can be tested on its own.
 """
 from __future__ import division, print_function, unicode_literals
@@ -16,8 +20,11 @@ from __future__ import division, print_function, unicode_literals
 import json
 import os
 import shutil
+import unicodedata
 
 FONT_FOLDER = "fonts"
+GLYPHS_FROM = 0xE000               # Unicode's private letters, that nobody sets
+GLYPHS_MOST = 6400                 # as many as there are of them
 IMAGE_FOLDER = "images"
 DECIMALS = 2                       # a hundredth of a pixel, of an axis unit
 
@@ -31,13 +38,14 @@ def _escape(text):
                 .replace(">", "&gt;").replace('"', "&quot;"))
 
 
-def _span(text, colour, tag=None, features=None):
+def _span(text, colour, tag=None, features=None, outlines=False):
     """A run of letters in their own colour, their own stylistic set, or
-    both. A set is added to the text's features, which a tspan's own
-    font-feature-settings would otherwise replace."""
+    both. The colour goes where the text has its own: in the stroke of
+    outlines, in the fill of the rest. A set is added to the text's features,
+    which a tspan's own font-feature-settings would otherwise replace."""
     style = []
     if colour is not None:
-        style.append("fill:%s;stroke:%s" % (colour, colour))
+        style.append("%s:%s" % ("stroke" if outlines else "fill", colour))
     if tag:
         wanted = dict(features or {})
         wanted[tag] = True
@@ -48,7 +56,7 @@ def _span(text, colour, tag=None, features=None):
         _escape(";".join(style)), _escape(text))
 
 
-def _markup(text, colours, ink, sets=None, features=None):
+def _markup(text, colours, ink, sets=None, features=None, outlines=False):
     """The inside of a <text>: the letters with a colour or a stylistic set
     of their own in a tspan, the rest left to the text's fill and features."""
     sets = list(sets or ())
@@ -61,11 +69,11 @@ def _markup(text, colours, ink, sets=None, features=None):
         colour = colour if colour and colour != ink else None
         key = (colour, tag or None)
         if key != runKey and run:
-            out.append(_span(run, runKey[0], runKey[1], features))
+            out.append(_span(run, runKey[0], runKey[1], features, outlines))
             run = ""
         run, runKey = run + ch, key
     if run:
-        out.append(_span(run, runKey[0], runKey[1], features))
+        out.append(_span(run, runKey[0], runKey[1], features, outlines))
     return "".join(out)
 
 
@@ -80,30 +88,86 @@ def axisTags(frames, tagOf):
     return [(ident, tagOf(ident)) for ident in seen]
 
 
-def packFilm(frames, w, h, tagOf, features=None):
+def glyphsOf(frames):
+    """The glyphs a film recorded glyph by glyph is made of, each once and in
+    order; None for a film of letters, or for one of too many glyphs."""
+    if not any("glyphs" in piece for frame in frames
+               for piece in frame["pieces"]):
+        return None
+    used = sorted(set(glyph[0] for frame in frames for piece in frame["pieces"]
+                      for glyph in piece["glyphs"] if glyph[0] is not None))
+    return used if len(used) <= GLYPHS_MOST else None
+
+
+def _glyphPieces(piece, letterOf):
+    """A piece set glyph by glyph, as [(text, colours, places)]: the private
+    letter of each glyph, and [across, down] for each, across from the x of
+    the piece. What stands alone is a piece of its own, [across, down,
+    stretch], under the others: a stretched glyph, and the letters the font
+    lacks, which stay letters."""
+    text, colours, across, down, under = "", [], [], [], []
+    for glyph, x, y, colour, letters, stretch in piece["glyphs"]:
+        if glyph is None or stretch != 1.0:
+            alone = letterOf.get(glyph, letters)
+            under.append((alone, [colour] * len(alone),
+                          [[_round(x)], [_round(-y)], round(stretch, 4)]))
+            continue
+        text += letterOf[glyph]
+        colours.append(colour)
+        across.append(_round(x))
+        down.append(_round(-y))
+    if text:
+        under.append((text, colours, [across, down if any(down) else 0]))
+    return under
+
+
+def _asWritten(text, markup):
+    """Letters among glyphs: set by the browser, in the direction they have,
+    from their left edge, which is the end of a line that reads leftwards."""
+    right = any(unicodedata.bidirectional(ch) in ("R", "AL") for ch in text)
+    return ('<tspan style="direction:%s;unicode-bidi:isolate">%s</tspan>'
+            % ("rtl;text-anchor:end" if right else "ltr", markup))
+
+
+def packFilm(frames, w, h, tagOf, features=None, glyphs=None):
     """
     The frames as the player reads them: the texts once each, and per frame
     a row per piece of [x, y, size, kern, text, alpha, axis values...], with y
-    measured down from the top as SVG does, not up as CoreText does.
+    measured down from the top as SVG does, not up as CoreText does. With the
+    glyphs of the film, a row ends with the places of the piece's own.
     """
     axes = axisTags(frames, tagOf)
     first = frames[0]
     ink = first.get("fg") or "#000000"
+    outlines = bool(first.get("outlines", False))
+    letterOf = dict((glyph, chr(GLYPHS_FROM + i))
+                    for i, glyph in enumerate(glyphs or ()))
+    private = frozenset(letterOf.values())
     texts, index, packed = [], {}, []
     for frame in frames:
         rows = []
         for piece in frame["pieces"]:
-            sets = tuple(piece.get("sets") or ())
-            key = (piece["text"], tuple(piece["colours"]), sets)
-            if key not in index:
-                index[key] = len(texts)
-                texts.append(_markup(piece["text"], piece["colours"], ink,
-                                     sets, features))
-            row = [_round(piece["x"]), _round(h - piece["y"]),
-                   _round(piece["size"]), _round(piece["kern"]),
-                   index[key], _round(piece.get("alpha", 1.0))]
-            row += [_round(piece["axes"].get(ident, 0.0)) for ident, _ in axes]
-            rows.append(row)
+            if glyphs is None:
+                sets, kern = tuple(piece.get("sets") or ()), piece["kern"]
+                parts = [(piece["text"], piece["colours"], None)]
+            else:
+                sets, kern = (), 0.0
+                parts = _glyphPieces(piece, letterOf)
+            for text, colours, places in parts:
+                key = (text, tuple(colours), sets)
+                if key not in index:
+                    index[key] = len(texts)
+                    markup = _markup(text, colours, ink, sets, features,
+                                     outlines)
+                    if places is not None and text[0] not in private:
+                        markup = _asWritten(text, markup)
+                    texts.append(markup)
+                row = [_round(piece["x"]), _round(h - piece["y"]),
+                       _round(piece["size"]), _round(kern),
+                       index[key], _round(piece.get("alpha", 1.0))]
+                row += [_round(piece["axes"].get(ident, 0.0))
+                        for ident, _ in axes]
+                rows.append(row if places is None else row + [places])
         sliders = [_round(s["value"]) for s in (frame.get("sliders") or ())]
         packed.append([rows, sliders])
     sliders = [{"name": str(s["name"]).upper(), "min": _round(s["min"]),
@@ -111,7 +175,7 @@ def packFilm(frames, w, h, tagOf, features=None):
     return {"w": w, "h": h, "axes": [tag for _, tag in axes], "texts": texts,
             "frames": packed, "sliders": sliders,
             "angle": first.get("angle", 0.0),
-            "outlines": bool(first.get("outlines", False)),
+            "outlines": outlines,
             "opacity": first.get("opacity", 1.0),
             "bg": first.get("bg") or "#FFFFFF", "fg": ink}
 
@@ -155,12 +219,12 @@ PAGE = """<!DOCTYPE html>
 html, body { margin: 0; height: 100%%; background: %(bg)s; }
 svg { display: block; width: 100vw; height: 100vh; cursor: pointer; }
 #film text { font-family: "%(family)s"; white-space: pre; font-kerning: normal;
-  font-feature-settings: %(features)s; }
+  text-rendering: geometricPrecision; font-feature-settings: %(features)s;%(order)s }
 #sliders text { font-family: Monologo, "Helvetica Neue", Helvetica, Arial, sans-serif; }
 </style>
 </head>
 <body>
-<svg id="stage" viewBox="0 0 %(w)s %(h)s" preserveAspectRatio="xMidYMid meet"
+<svg id="stage" viewBox="0 0 %(w)s %(h)s" preserveAspectRatio="xMidYMid meet"%(label)s
   xmlns="http://www.w3.org/2000/svg">
 <rect width="%(w)s" height="%(h)s" fill="%(bg)s"/>%(backdrop)s
 <g id="film" transform="rotate(%(angle)s %(cx)s %(cy)s)" opacity="%(opacity)s"></g>
@@ -217,8 +281,20 @@ const FPS = %(fps)s;
     rows.forEach(function (r, i) {
       const p = piece(i);
       const t = p.el;
-      t.setAttribute("x", r[0]);
-      t.setAttribute("y", r[1]);
+      const places = r[6 + FILM.axes.length];   // each glyph's own, or none
+      const wide = places && places[2];         // a join as wide as its gap
+      if (wide) {
+        t.setAttribute("transform", "translate(" + (r[0] + places[0][0]) + " " +
+          (r[1] + places[1][0]) + ") scale(" + wide + " 1)");
+        t.setAttribute("x", 0);
+        t.setAttribute("y", 0);
+      } else {
+        t.removeAttribute("transform");
+        t.setAttribute("x", places ? places[0].map(function (d) {
+          return (r[0] + d).toFixed(2); }).join(" ") : r[0]);
+        t.setAttribute("y", places && places[1] ? places[1].map(function (d) {
+          return (r[1] + d).toFixed(2); }).join(" ") : r[1]);
+      }
       t.style.fontSize = r[2] + "px";
       t.style.letterSpacing = r[3] ? r[3] + "px" : "";
       t.setAttribute("opacity", r[5]);
@@ -285,11 +361,13 @@ def _copyBeside(source, folder, sub, stem):
 
 def writePage(path, frames, w, h, fps, fontPath, tagOf, features=None,
               backdropPath=None, sliderLayout=(0.052, 0.50, 0.0643),
-              version="", title=None):
+              version="", title=None, label="", glyphFont=None):
     """
     The page at path, its font in a folder beside it, and the backdrop if
     there is one. frames are the records renderFrame filled, at the canvas
-    size w × h. Returns the paths written, the page first.
+    size w × h. For a film recorded glyph by glyph, glyphFont(data, first
+    letter, glyphs) makes the font of the page, and label is what the film
+    says, for whoever cannot see it. Returns the paths written, the page first.
     """
     if not frames:
         raise ValueError("No frames to write.")
@@ -297,6 +375,12 @@ def writePage(path, frames, w, h, fps, fontPath, tagOf, features=None,
     stem = os.path.splitext(os.path.basename(path))[0]
     fontName = _copyBeside(fontPath, folder, FONT_FOLDER, stem)
     written = [path, os.path.join(folder, FONT_FOLDER, fontName)]
+    glyphs = glyphsOf(frames) if glyphFont is not None else None
+    if glyphs:
+        with open(fontPath, "rb") as source:
+            font = glyphFont(source.read(), GLYPHS_FROM, glyphs)
+        with open(written[1], "wb") as out:
+            out.write(font)
 
     backdrop = ""
     if backdropPath:
@@ -306,14 +390,19 @@ def writePage(path, frames, w, h, fps, fontPath, tagOf, features=None,
                     'preserveAspectRatio="none"/>'
                     % (IMAGE_FOLDER, _escape(imageName), w, h))
 
-    data = packFilm(frames, w, h, tagOf, features)
+    data = packFilm(frames, w, h, tagOf, features, glyphs)
     geometry = sliderGeometry(w, h, len(data["sliders"]), *sliderLayout)
     page = PAGE % {
         "version": _escape(version or ""), "title": _escape(title or stem),
         "family": _escape("Kinomat " + stem.replace('"', "").replace("'", "")),
         "font": "%s/%s" % (FONT_FOLDER, _escape(fontName)),
         "format": fontFormat(fontPath), "bg": data["bg"], "fg": data["fg"],
-        "features": featureCSS(features), "w": w, "h": h,
+        "features": featureCSS(features if glyphs is None else None),
+        "order": "" if glyphs is None
+                 else " direction: ltr; unicode-bidi: bidi-override;",
+        "label": "" if glyphs is None
+                 else ' role="img" aria-label="%s"' % _escape(label or ""),
+        "w": w, "h": h,
         "cx": w / 2.0, "cy": h / 2.0,
         "angle": _round(data["angle"]), "opacity": _round(data["opacity"]),
         "backdrop": backdrop, "fps": float(fps),

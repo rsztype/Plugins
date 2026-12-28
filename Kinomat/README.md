@@ -1,6 +1,6 @@
 # 🎥 Kinomat
 
-**Version 1.32** — for Glyphs 3 and 4, macOS 10.15 or later.
+**Version 1.33** — for Glyphs 3 and 4, macOS 10.15 or later.
 
 By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
@@ -108,7 +108,7 @@ A document with axes films its **variable font export** from *Font Info ▸ Expo
 
 **THE BAR** — `MP4`, `GIF`, `PNG sequence`, `HTML`. *Pro.*
 
-**HTML** writes a folder named as you choose, with the page inside and a `fonts/` folder holding the variable font. The page plays the film in the font itself, frame by frame as Kinomat set it: the letters stay text, sharp at any size, and the page weighs a few kilobytes where a film weighs megabytes. It fills the browser window and loops; a click pauses it. Keep the folder together when you move it. A backdrop goes in `images/` beside the font; a video backdrop comes out as its first frame. Fonts travel with the page, so share it only where the licence allows.
+**HTML** writes a folder named as you choose, with the page inside and a `fonts/` folder holding the variable font. The page plays the film in the font itself, frame by frame as Kinomat set it: the letters stay text, sharp at any size, and the page weighs a few kilobytes where a film weighs megabytes. It fills the browser window and loops; a click pauses it. Arabic and Hebrew stand as they do in the film, joined and coloured letter by letter, in any browser: for those the font in `fonts/` is a copy that only serves the page. Keep the folder together when you move it. A backdrop goes in `images/` beside the font; a video backdrop comes out as its first frame. Fonts travel with the page, so share it only where the licence allows.
 
 Beside them, how large the film comes out — **1×** the canvas, 1.5×, 2× — and the codec: **H.264**, which plays everywhere, or **HEVC**, a finer edge on coloured letters and a film that plays on Apple's machines and nowhere else. The status line says what was written, how large, and in which of the two. When a newer Kinomat is out, an orange **Update Kinomat ↗** appears in the bar: update it in *Window ▸ Plugin Manager*, or click it for this page.
 
