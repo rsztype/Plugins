@@ -2386,6 +2386,115 @@ def glyphParts(glyph):
     return names, bracketed
 
 
+# the letters that go out before they are typed (1.35)
+SPARE_LETTERS = ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+                 "!\"#$%&'()*+,-./:;<=>?@[]_")
+SPARE_NODES = 60000                     # with more to draw than this, none do
+# what the frac feature names, whichever glyphs go out
+FRACTION = ("slash", "fraction")
+GLYPH_NAME = r"[^\W\d][\w.-]*"
+
+
+def namedByHand(font):
+    """
+    The words of the feature code written by hand, glyph names among them.
+
+    Such code goes out as it is, and a glyph it names has to be there: without
+    it nothing is exported, and Glyphs says which are missing a few at a time.
+    Superpop's calt took four failed exports, and then the whole font (1.35,
+    30-12-2026: "kinomat tarda moltissimo ad aprirsi"). What Glyphs writes by
+    itself it writes again for the glyphs that go out.
+    """
+    import re
+    words = set()
+    for group in ("classes", "featurePrefixes", "features"):
+        for piece in getattr(font, group, None) or []:
+            try:
+                off = piece.disabled
+                off = off() if callable(off) else off
+                if off or piece.automatic:
+                    continue
+                code = re.sub(r"#.*", "", str(piece.code or ""))
+            except Exception:
+                continue            # partOfFont still finds what it names
+            words.update(re.findall(GLYPH_NAME, code))
+    return words
+
+
+def baseParts(name):
+    """The letters a glyph with no unicode is made for: f and i for f_i.alt."""
+    return [part for part in name.split(".")[0].split("_") if part]
+
+
+def builtFrom(names, exporting):
+    """(names, bracketed): those glyphs with all they are built from, and
+    whether one of them has an alternate layer for a part of the design space.
+    A component of a glyph that does not export is drawn into the glyph."""
+    waiting, closed, bracketed = list(names), set(), False
+    while waiting:
+        name = waiting.pop()
+        if name in closed or name not in exporting:
+            continue
+        closed.add(name)
+        parts, alternate = glyphParts(exporting[name])
+        bracketed = bracketed or alternate
+        waiting.extend(parts)
+    return closed, bracketed
+
+
+def drawnNodes(font, name, known):
+    """How much there is to draw in a glyph, its components included: the
+    nodes of one master, or None when the masters are not made of the same
+    pieces. known keeps the answers."""
+    if name in known:
+        return known[name]
+    known[name] = None                  # what a glyph inside itself gets
+    try:
+        glyph = font.glyphs[name]
+        shapes = {shapeOf(glyph.layers[m.id]) for m in font.masters}
+        nodes, components = shapes.pop()
+        parts = [drawnNodes(font, c, known) for c in components]
+    except Exception:
+        return None
+    if not shapes and None not in parts:
+        known[name] = sum(nodes) + sum(parts)
+    return known[name]
+
+
+def spareGlyphs(font, exporting, cmap, unencoded, drawn):
+    """
+    The plain letters the film does not have yet, with their alternates and
+    ligatures: together they take a moment more, and typing them later no
+    longer stops Glyphs for another export (1.35, "troppa beachball"). None at
+    all in a font heavy to draw, like the dots of Circolino: there they took
+    three seconds.
+
+    Only what cannot spoil the export: a letter whose masters do not match, or
+    with a bracket layer, waits until the film asks for it — and so does one
+    with an alternate or a ligature like that, or it would come without it.
+    """
+    letters = {cmap[ord(c)] for c in SPARE_LETTERS if ord(c) in cmap} - drawn
+    owned = {name: letters.intersection(baseParts(name)) for name in unencoded}
+    owned.update((name, {name}) for name in letters)
+    known, good, refused, weight = {}, {}, set(), 0
+    for name, owners in owned.items():
+        if not owners:
+            continue
+        nodes = drawnNodes(font, name, known)
+        good[name], bracketed = builtFrom([name], exporting)
+        if bracketed or nodes is None:
+            refused |= owners
+            continue
+        weight += nodes * len(font.masters)
+        if weight > SPARE_NODES:
+            return set()
+    spare = set()
+    for name, parts in good.items():
+        if not owned[name] & refused:
+            spare |= parts
+    return spare
+
+
 def neededGlyphs(font, letters):
     """
     What a film of those letters needs from the document, as (names, codes,
@@ -2396,8 +2505,10 @@ def neededGlyphs(font, letters):
     The names: the glyphs the letters are drawn with, what those are built
     from, and the glyphs with no unicode — ligatures, alternates, the ones only
     the features reach — so the features the preview runs work as they do in
-    the whole font. Of those, only the ones that plainly belong to other
-    letters stay out: no a.ss01 and no f_f_i in a film without an a or an f.
+    the whole font; with them the glyphs the hand-written features name, and
+    the plain letters ready to be typed (1.35). Of those with no unicode, only
+    the ones that plainly belong to other letters stay out: no beh-ar.fina in
+    a film without a beh.
     An alternate layer for a part of the design space takes the whole font:
     it goes out as a glyph of its own, named at the export, and a list written
     beforehand cannot be sure to name it.
@@ -2428,26 +2539,18 @@ def neededGlyphs(font, letters):
         if code in cmap:
             codes.add(code)
             drawn.add(cmap[code])
-    names = set(drawn)
+    names = drawn | (namedByHand(font) | set(FRACTION)).intersection(exporting)
     encoded = set(cmap.values())
     for name in unencoded:
-        parts = [part for part in name.split(".")[0].split("_") if part]
+        parts = baseParts(name)
         if parts and all(part in encoded for part in parts) \
                 and not any(part in drawn for part in parts):
             continue
         names.add(name)
-    # what they are built from, and what that is built from in turn; a
-    # component of a glyph that does not export is drawn into the glyph anyway
-    waiting, closed = list(names), set()
-    while waiting:
-        name = waiting.pop()
-        if name in closed or name not in exporting:
-            continue
-        closed.add(name)
-        parts, bracketed = glyphParts(exporting[name])
-        if bracketed:
-            return None
-        waiting.extend(parts)
+    closed, bracketed = builtFrom(names, exporting)
+    if bracketed:
+        return None
+    closed |= spareGlyphs(font, exporting, cmap, unencoded, drawn)
     return frozenset(closed), frozenset(codes), len(exporting)
 
 
