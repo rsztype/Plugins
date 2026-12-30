@@ -41,7 +41,8 @@ from AppKit import (NSColor, NSImage, NSTimer, NSColorSpace,
     NSWindowStyleMaskResizable, NSWindowCollectionBehaviorFullScreenPrimary,
     NSPopover, NSViewController, NSColorPanel, NSSegmentedControl)
 from Foundation import (NSData, NSURL, NSAttributedString, NSRunLoop, NSDate,
-    NSMutableAttributedString, NSDefaultRunLoopMode)
+    NSMutableAttributedString, NSDefaultRunLoopMode, NSMutableURLRequest,
+    NSURLConnection, NSURLRequestReloadIgnoringLocalCacheData)
 # vanilla, Quartz and CoreText cost about a fifth of a second to import
 # between them, and Glyphs imports every plugin at launch — whether or not
 # anyone opens this window. Nothing outside the panel needs them, so they are
@@ -139,6 +140,18 @@ UNITS = ["Whole", "Words", "Letters"]
 # One key unlocks every Resistenza tool, and the site already answers for it:
 # GET verify.php?key=… -> {"ok": true, "name": "…"}.
 VERIFY_URL = "https://resistenza.es/tools/verify.php?key=%s"
+# 1.34: a key opens Kinomat on two computers (30-12-2026: "2 computer per
+# chiave"). The list is on the site; this asks for a place on it, once a day
+# keeps it, and with Deactivate gives it back. POST do=claim|release.
+ACTIVATE_URL = "https://resistenza.es/tools/activate.php"
+ACTIVATE_WAIT = 15.0                 # seconds before it counts as no answer
+KEY_AGAIN = 86400.0                  # how long a key is trusted between checks
+KEY_REFUSED = {
+    "invalid": "That key is not valid. Check it and try again.",
+    "full": "This key is already on %d computers. Press Deactivate on one of "
+            "them, or write to gs@resistenza.es.",
+    "blocked": "This key has been switched off. Write to gs@resistenza.es.",
+}
 # 1.17: a short note each time the panel opens and each time a film is
 # exported, so we know how much Kinomat is used. It carries the event, the
 # plugin and Glyphs versions and, since 1.18, the Pro key when one is entered
@@ -193,6 +206,13 @@ TOOLS = ("Kinomat", "Cassetto", "Grado")
 # says which app it is for. The web Kinomat's say "cinema" and hold settings
 # this panel does not have, so the panel's have a name of their own.
 PROJECT_APP = "kinomat-glyphs"
+# Pro besides the exports, Media and Shuffle (1.34, 30-12-2026: "liga, calt,
+# dlig, funzionano solo nel pro"): how each of the three stands once there is
+# a key — liga and calt on, as CoreText and the font have them, dlig asked for
+PRO_FEATURES = {"liga": True, "calt": True, "dlig": False}
+# the sections that need the key and say PRO beside their title until it is in
+PRO_SECTIONS = (("hdProject", "PROJECT"), ("hdBackground", "BACKGROUND"))
+PRO_ROOM = 5        # what each of the three boxes gives up for the PRO beside them
 # the old names, kept through the rename: a new key would look like a fresh
 # install to everyone who has already activated, and ask them for the serial
 # again for no reason
@@ -201,6 +221,8 @@ NAME_DEFAULT = "com.rsztype.CinemaVF.name"
 # the panel as it was left: the same data as a .rsztools project, kept in
 # Glyphs' preferences when the window closes and read back when it opens
 LAST_DEFAULT = "com.rsztype.Kinomat.lastSettings"
+# when the key was last looked up
+CHECKED_DEFAULT = "com.rsztype.Kinomat.keyChecked"
 OPEN_PANELS = []    # panels on screen, to remember them if Glyphs quits under them
 
 
@@ -228,6 +250,78 @@ def verifyKey(key):
         return bool(answer.get("ok")), str(answer.get("name") or "")
     except Exception as error:
         return None, str(error)
+
+
+def thisMac(key):
+    """
+    This computer to the site, for one key: a one-way code of the two together.
+
+    Made of the Mac's own hardware id, so it is the same in Glyphs 3 and 4 and
+    after a reinstallation, and nothing has to be kept on the Mac. The id does
+    not leave it, and the code of another key would be another code. None when
+    macOS does not say.
+    """
+    try:
+        import ctypes
+        import hashlib
+        raw = (ctypes.c_ubyte * 16)()
+        wait = (ctypes.c_long * 2)(1, 0)          # struct timespec: one second
+        if ctypes.CDLL(None).gethostuuid(raw, wait) != 0 or not any(raw):
+            return None
+        return hashlib.sha256(("kinomat|%s|%s" % (
+            key.strip().upper(), bytes(raw).hex())).encode("utf-8")).hexdigest()
+    except Exception:
+        return None
+
+
+def askActivation(key, mac, what):
+    """The site's answer about the key on this computer, or None when there is
+    none to go by: no connection, or a server in trouble."""
+    try:
+        import json
+        import urllib.parse
+        body = urllib.parse.urlencode(
+            {"key": key.strip(), "id": mac, "do": what}).encode("utf-8")
+        request = NSMutableURLRequest.requestWithURL_cachePolicy_timeoutInterval_(
+            NSURL.URLWithString_(ACTIVATE_URL),
+            NSURLRequestReloadIgnoringLocalCacheData, ACTIVATE_WAIT)
+        request.setHTTPMethod_("POST")
+        request.setHTTPBody_(NSData.dataWithBytes_length_(body, len(body)))
+        data = NSURLConnection.sendSynchronousRequest_returningResponse_error_(
+            request, None, None)[0]
+        answer = json.loads(bytes(data).decode("utf-8")) if data else None
+    except Exception:
+        return None
+    if not isinstance(answer, dict):
+        return None
+    known = answer.get("ok") is True or answer.get("reason") in KEY_REFUSED
+    return answer if known else None
+
+
+def claimKey(key):
+    """
+    A place for this computer on the key: (True, name), (False, why not), or
+    (None, reason) when it could not be asked, as verifyKey has it. A Mac that
+    does not say who it is gets the old check: better one place uncounted than
+    a customer shut out.
+    """
+    mac = thisMac(key)
+    if mac is None:
+        ok, said = verifyKey(key)
+        return ok, KEY_REFUSED["invalid"] if ok is False else said
+    answer = askActivation(key, mac, "claim")
+    if answer is None:
+        return None, "no answer"
+    if answer.get("ok"):
+        return True, str(answer.get("name") or "")
+    said = KEY_REFUSED[answer["reason"]]
+    return False, said % int(answer.get("max") or 2) if "%d" in said else said
+
+
+def releaseKey(key):
+    """This computer's place given back; False when the site did not answer."""
+    mac = thisMac(key)
+    return mac is None or askActivation(key, mac, "release") is not None
 
 
 def versionKey(text):
@@ -3786,6 +3880,7 @@ class KINOMAT(object):
             note = leftOutNote(leftOut, leftMasters)
         self.w.status.set(note)
         askLatest(lambda latest: None if self.closed else self.paintUpdate(latest))
+        self.checkKey()
 
     # -- window --------------------------------------------------------------
 
@@ -3827,10 +3922,19 @@ class KINOMAT(object):
     def sectionTitle(self, name, x, y, text, width=200):
         x += self.colOff
         box = vanilla.TextBox((x, y, width, 14), text, sizeStyle="small")
-        box.getNSTextField().setAttributedStringValue_(
-            attributed(text, uiFont(10, NSFontWeightBold), INK_MUTED, kern=0.9))
+        box.getNSTextField().setAttributedStringValue_(self.titleText(text))
         setattr(self.w, name, box)
         return y + 23
+
+    def titleText(self, text, pro=False):
+        """A section's title, with PRO after it when it needs a key."""
+        line = NSMutableAttributedString.alloc().init()
+        line.appendAttributedString_(attributed(
+            text, uiFont(10, NSFontWeightBold), INK_MUTED, kern=0.9))
+        if pro:
+            line.appendAttributedString_(attributed(
+                "  PRO", uiFont(9, NSFontWeightBold), ACCENT, kern=0.6))
+        return line
 
     def caption(self, name, x, y, width, text, colour=INK_LABEL, size=12,
                 align=NSTextAlignmentLeft, weight=None, height=16, into=None,
@@ -3853,8 +3957,9 @@ class KINOMAT(object):
         return box
 
     def rowLabel(self, name, y, text):
-        """The right-aligned label column the sidebar grids hang from."""
-        return self.caption(name, GUTTER, y + 4, LABEL_W, text,
+        """The right-aligned label column the sidebar grids hang from. It
+        starts 4 before the gutter: "Ligatures" lost its s without them."""
+        return self.caption(name, GUTTER - 4, y + 4, LABEL_W + 4, text,
                             align=NSTextAlignmentRight)
 
     def field(self, name, x, y, width, text, callback=None, size=12,
@@ -4260,13 +4365,20 @@ class KINOMAT(object):
         # is one the designer wants asked for, not taken.
         self.rowLabel("lbLiga", y, "Ligatures")
         # calt beside liga (1.27, 26-12-2026: "aggiungere calt vicino liga"):
-        # on, as CoreText and the font have it; three boxes share the row
-        self.ligaCheck = self.check("ligaBox", FIELD_X, y, 49, "liga", True,
-                                    self.settingsChanged)
-        self.caltCheck = self.check("caltBox", FIELD_X + 50, y, 49, "calt",
-                                    True, self.settingsChanged)
-        self.dligCheck = self.check("dligBox", FIELD_X + 100, y, 49, "dlig",
-                                    False, self.settingsChanged)
+        # on, as CoreText and the font have it; three boxes share the row, and
+        # the PRO at the end of it (1.34) while there is no key
+        self.featuresWanted = dict(PRO_FEATURES)
+        self.featuresClosed = False      # drawn up for the PRO, see paintPro
+        self.ligaCheck = self.check("ligaBox", FIELD_X, y, 42, "liga", True,
+                                    lambda box: self.featureClicked("liga", box))
+        self.caltCheck = self.check("caltBox", FIELD_X + 50, y, 42, "calt",
+                                    True,
+                                    lambda box: self.featureClicked("calt", box))
+        self.dligCheck = self.check("dligBox", FIELD_X + 100, y, 42, "dlig",
+                                    False,
+                                    lambda box: self.featureClicked("dlig", box))
+        self.caption("proLiga", FIELD_X + 130, y + 6, 30, "PRO", ACCENT, 9,
+                     weight=NSFontWeightBold, height=13)
         for box, says in ((self.ligaCheck, "Standard ligatures, liga and clig "
                                            "with it: the ones the font means "
                                            "to use on their own."),
@@ -6421,6 +6533,50 @@ class KINOMAT(object):
         item.setAttributedTitle_(title)
         item.setToolTip_("Shuffle needs a Pro key")
 
+    def featureClicked(self, tag, box):
+        """liga, calt or dlig. Without a key the box stays empty and the click
+        asks for one; once it is in, the one asked for comes on."""
+        if self.isPro():
+            self.setFeature(tag, box.on)
+            return
+        self.paintFeatures()
+        self.askForKey(lambda: self.setFeature(tag, True))
+
+    def setFeature(self, tag, on):
+        self.featuresWanted = dict(self.featuresWanted, **{tag: bool(on)})
+        self.paintFeatures()
+        self.settingsChanged()
+
+    def paintFeatures(self):
+        """The three boxes as they were chosen, or empty without a key: what a
+        box shows is what the film takes. The choice is kept apart, so it is
+        there again when the key comes."""
+        pro = self.isPro()
+        for tag, box in (("liga", self.ligaCheck), ("calt", self.caltCheck),
+                         ("dlig", self.dligCheck)):
+            box.on = pro and self.featuresWanted[tag]
+            box.setNeedsDisplay_(True)
+
+    def paintPro(self):
+        """What needs the key says PRO until there is one, as Shuffle does in
+        its menu. Before the panel is built there is nothing to paint."""
+        if not hasattr(self.w, "proLiga") or not hasattr(self.w, "hdBackground"):
+            return
+        locked = not self.isPro()
+        for name, text in PRO_SECTIONS:
+            getattr(self.w, name).getNSTextField().setAttributedStringValue_(
+                self.titleText(text, locked))
+        self.w.proLiga.show(locked)
+        # the three boxes fill their row: they stand closer while PRO is there
+        if locked != self.featuresClosed:
+            self.featuresClosed = locked
+            step = -PRO_ROOM if locked else PRO_ROOM
+            for i, name in enumerate(("caltBox", "dligBox"), 1):
+                view = getattr(self.w, name)._nsObject
+                origin = view.frame().origin
+                view.setFrameOrigin_((origin.x + i * step, origin.y))
+        self.paintFeatures()
+
     def paintShuffle(self):
         """The rate and the \u21bb stand beside the Loop only when it is
         Shuffle; the menu is the whole width otherwise."""
@@ -6845,6 +7001,7 @@ class KINOMAT(object):
         for button in (self.w.gif, self.w.mp4, self.w.png, self.w.html):
             button.enable(True)
         self.paintLoopMenu()
+        self.paintPro()
 
     def showTransport(self):
         """Play or pause, as an SF Symbol with the text triangle as a fallback."""
@@ -6930,8 +7087,8 @@ class KINOMAT(object):
                      align=NSTextAlignmentRight, weight=NSFontWeightBold,
                      into=s)
         self.caption("note", left, 150, wide,
-                     "Paste it from the receipt email. Checked once, then "
-                     "remembered — it works offline after that.",
+                     "Paste it from the receipt email. It opens Kinomat on two "
+                     "computers, offline too: Deactivate frees a place.",
                      INK_MUTED, 11, height=30, into=s, wraps=True)
 
         # ---- what to do about it -------------------------------------------
@@ -6989,14 +7146,72 @@ class KINOMAT(object):
         self.sheet.status.set("")
 
     def deactivate(self, sender=None):
-        """Give the key back: this machine forgets it, the licence is untouched."""
-        Glyphs.defaults[KEY_DEFAULT] = ""
-        Glyphs.defaults[NAME_DEFAULT] = ""
+        """Give the key back: its place on the site first, so it can go on
+        another computer, then this Mac forgets it. With no answer the key
+        stays: forgotten here and counted there, the place would be lost."""
+        self.sheetSays("\u2026", "Telling resistenza.es\u2026")
+        if not releaseKey(Glyphs.defaults.get(KEY_DEFAULT) or ""):
+            self.sheetSays("!", "Could not reach resistenza.es, so this "
+                           "computer still counts. Try again when you are "
+                           "online.", ACCENT_TEXT)
+            return
         self.closeSheet()
+        self.forgetKey()
+
+    def forgetKey(self):
+        """The panel without its key, and all that goes with it."""
+        for name in (KEY_DEFAULT, NAME_DEFAULT, CHECKED_DEFAULT):
+            Glyphs.defaults[name] = ""
         self.paintKey()
-        # Shuffle goes with the key
+        # Shuffle goes with the key, and so does what is behind the word
         if not self.loopAllowed(self.w.mode.get()):
             self.setLoop(0)
+        if self.backdrop is not None:
+            self.clearBackdrop()
+        self.settingsChanged()
+
+    def checkKey(self):
+        """
+        The key asked about again, at most once a day and in the background:
+        this computer keeps its place, and a key switched off, or already on
+        its two computers, stops here too. Without an answer nothing changes,
+        so Kinomat goes on working offline.
+        """
+        key = str(Glyphs.defaults.get(KEY_DEFAULT) or "")
+        try:
+            last = float(Glyphs.defaults.get(CHECKED_DEFAULT) or 0)
+        except (TypeError, ValueError):
+            last = 0.0
+        if not key or 0 <= time.time() - last < KEY_AGAIN:
+            return
+        import threading
+        from Foundation import NSOperationQueue
+
+        def ask():
+            with objc.autorelease_pool():
+                ok, said = claimKey(key)
+                NSOperationQueue.mainQueue().addOperationWithBlock_(
+                    lambda: self.keyChecked(key, ok, said))
+        worker = threading.Thread(target=ask)
+        worker.daemon = True
+        worker.start()
+
+    def keyChecked(self, key, ok, said):
+        """The answer to checkKey, on the main thread. A panel closed or busy
+        exporting is left alone: the next one opened asks again."""
+        if ok is None or Glyphs.defaults.get(KEY_DEFAULT) != key:
+            return
+        if ok:
+            Glyphs.defaults[CHECKED_DEFAULT] = time.time()
+            return
+        if self.closed or self.exporting:
+            return
+        self.forgetKey()
+        if self.sheet is None:
+            self.askForKey()
+        # the key stays in the field: once a place is free, Activate is enough
+        self.sheet.key.set(key)
+        self.sheetSays("\u2717", said, ACCENT_TEXT)
 
     def closeSheet(self, sender=None):
         try:
@@ -7019,21 +7234,26 @@ class KINOMAT(object):
     def activate(self, sender=None):
         key = (self.sheet.key.get() or "").strip()
         self.sheetSays("\u2026", "Asking resistenza.es about this key\u2026")
-        ok, name = verifyKey(key)
+        ok, said = claimKey(key) if key else (False, KEY_REFUSED["invalid"])
         if ok is None:
             self.sheetSays("!", "Could not reach resistenza.es \u2014 %s. The "
                            "key can only be checked online the first time."
-                           % name[:60], ACCENT_TEXT)
+                           % said[:60], ACCENT_TEXT)
             return
         if not ok:
-            self.sheetSays("\u2717", "That key is not valid. Check it and "
-                           "try again.", ACCENT_TEXT)
+            self.sheetSays("\u2717", said, ACCENT_TEXT)
             return
+        # another key in its place: the old one gets this computer back
+        held = str(Glyphs.defaults.get(KEY_DEFAULT) or "")
+        if held and held.strip().upper() != key.upper():
+            releaseKey(held)
         Glyphs.defaults[KEY_DEFAULT] = key
-        Glyphs.defaults[NAME_DEFAULT] = name
+        Glyphs.defaults[NAME_DEFAULT] = said
+        Glyphs.defaults[CHECKED_DEFAULT] = time.time()
         pending = self.pending
         self.closeSheet()
         self.paintKey()
+        self.settingsChanged()       # the ligatures come on with the key
         # straight on with whatever was asked for before the key was wanted
         if pending:
             pending()
@@ -7576,9 +7796,9 @@ class KINOMAT(object):
             "fit": bool(self.fitCheck.on),
             "leading": self.num(self.w.lead, 110.0),
             "cycle": bool(self.cycleCheck.on),
-            "liga": bool(self.ligaCheck.on),
-            "calt": bool(self.caltCheck.on),
-            "dlig": bool(self.dligCheck.on),
+            "liga": self.featuresWanted["liga"],
+            "calt": self.featuresWanted["calt"],
+            "dlig": self.featuresWanted["dlig"],
             "tracking": self.num(self.w.track, 0.0),
             "textRotate": self.num(self.w.textTurn, 0.0),
             "rtl": bool(self.rtlCheck.on),
@@ -7966,9 +8186,10 @@ class KINOMAT(object):
         tick("fit", self.fitCheck)
         number("leading", "lead")
         tick("cycle", self.cycleCheck)
-        tick("liga", self.ligaCheck)
-        tick("calt", self.caltCheck)
-        tick("dlig", self.dligCheck)
+        self.featuresWanted = {
+            tag: data[tag] if isinstance(data.get(tag), bool) else wanted
+            for tag, wanted in self.featuresWanted.items()}
+        self.paintFeatures()
         number("tracking", "track")
         number("textRotate", "textTurn")
         tick("rtl", self.rtlCheck)

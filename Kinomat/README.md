@@ -1,6 +1,6 @@
 # 🎥 Kinomat
 
-**Version 1.33** — for Glyphs 3 and 4, macOS 10.15 or later.
+**Version 1.34** — for Glyphs 3 and 4, macOS 10.15 or later.
 
 By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
@@ -10,7 +10,7 @@ A plugin for the [Glyphs font editor](https://glyphsapp.com/) that turns your va
 
 <img src="Kinomat.png?v=123" alt="The Kinomat panel: the settings on the left, a K in Squadra on a blue stage, and one lane per axis underneath, Width and Weight moving." title="Kinomat screenshot" width="720">
 
-**Exporting the film needs the Pro version.** Everything else is the demo, and the demo is the whole panel. One payment, no subscription: **[get the key — €19](https://buy.stripe.com/5kQ5kD5SX38m19New9eQM05)**. The same key opens the tools at [resistenza.es/tools](https://resistenza.es/tools/).
+**Exporting the film needs the Pro version**, and so do the ligatures (`liga`, `calt`, `dlig`), a background behind the word, saving and opening projects, and the Shuffle loop. Everything else is free to use. One payment, no subscription: **[get the key — €19](https://buy.stripe.com/5kQ5kD5SX38m19New9eQM05)**. The same key opens the tools at [resistenza.es/tools](https://resistenza.es/tools/).
 
 **Privacy.** Your fonts, text and media never leave your Mac. Kinomat sends a short usage note to resistenza.es — see [Privacy](#privacy).
 
@@ -34,7 +34,7 @@ Unzip and double-click `Kinomat.glyphsPlugin`, or drop it into `~/Library/Applic
 
 <img src="Kinomat-shortcut.png" alt="Glyphs Settings, Shortcuts: the Shortcuts tab and the Kinomat row, with ⌘K recorded, outlined in orange." title="Kinomat — a shortcut of your own" width="620">
 
-The Pro key goes in the top right of the panel, beside the name of the font: the button says *Insert Key* until it carries one.
+The Pro key goes in the top right of the panel, beside the name of the font: the button says *Insert Key* until it carries one, and what needs the key is marked **PRO** in the panel. One key opens Kinomat on **two computers**; *Deactivate*, in the same window, frees a place for another.
 
 ### The panel
 
@@ -57,7 +57,7 @@ A document with axes films its **variable font export** from *Font Info ▸ Expo
 | `Size` | in points, on the canvas — with **Fit width** it is set for you, as wide as the canvas allows, and the field is hidden |
 | `Leading` · `Track` | the distance between lines, as a percentage · letter-spacing, per thousand of the em, on top of the font's own kerning |
 | `Rotate` · align | turns the text, in degrees, around the middle of the canvas · left, centre, right |
-| `Ligatures` | **liga** standard ones, clig with them · **calt** contextual alternates, letters that change with their neighbours · **dlig** the discretionary ones. Measured as they are drawn |
+| `Ligatures` | **liga** standard ones, clig with them · **calt** contextual alternates, letters that change with their neighbours · **dlig** the discretionary ones. Measured as they are drawn. *Pro* |
 | `Outlines` | the letters drawn as outlines only, in the Ink colour |
 | `Onion` | onion skin: the frames just gone by stay behind the text as fading ghosts, one every 0.1 s — how many, 1 to 30, in the field. In the preview and in every export |
 | a letter's set and colour | click a letter on the stage and its box opens. *OpenType*, when the font has stylistic sets for that letter: *Default*, *ss01*, *ss02*… switch that letter alone. *Color*: a hex to type, or any colour from the system's panel with *Color…*; an empty field gives back the Ink colour, *Clear all* does it for every letter. Both stay with the letter as the text is edited, are saved in the project and come out in every export |
@@ -71,11 +71,11 @@ A document with axes films its **variable font export** from *Font Info ▸ Expo
 | `Stage`, `Ink` | the two colours, by picker or by hex. The **⇄** between them is the film in negative |
 | `Opacity` | how much of the Ink shows, 0 to 100 %: the stage or the background shows through the letters, and overlapping letters do not darken |
 
-**BACKGROUND**
+**BACKGROUND** — *Pro.*
 
 | | |
 |---|---|
-| `Media` | an image or a video behind the word — png, jpg, heic, tif, gif, bmp, webp · mov, mp4, m4v. **✕** takes it away. *Pro* |
+| `Media` | an image or a video behind the word — png, jpg, heic, tif, gif, bmp, webp · mov, mp4, m4v. **✕** takes it away |
 | `Real time` | a video behind sets the film's length and speed; switched off, Duration and fps are yours again |
 | `Zoom`, `Rotate`, `Speed` | how large the media is drawn, which way round, and how fast a video runs |
 | `Colorize` | the media in two colours of your choosing — one for its darks, one for its lights — with its own **⇄** |
@@ -121,10 +121,10 @@ Kinomat goes online for three things only:
 | | |
 |---|---|
 | **Usage note** | each time the panel opens and each time a film is exported, to `resistenza.es/tools/track.php`: the event and the plugin and Glyphs versions and, when a Pro key is entered, the key — so the use is linked to the purchase. Without a key it stays anonymous |
-| **Pro key** | when a key is entered, it is checked at `resistenza.es/tools/verify.php`, which answers with the name it was sold to |
+| **Pro key** | when a key is entered, and at most once a day after that, `resistenza.es/tools/activate.php` is asked whether it may run on this Mac. It gets the key and a one-way code made from the Mac's hardware id and the key, and answers with the name the key was sold to. For each key the site keeps the codes of its two computers, with the first and the last day they were seen; *Deactivate* erases this one |
 | **Updates** | about once an hour, the version number of the latest Kinomat is read from GitHub. Nothing is sent |
 
-Nothing is stored on your Mac to tell your copy apart, and nothing else is collected: no name, email, computer name or serial number, no file names, nothing about your font. Like any web request, these reach the server with your IP address, which the host keeps in its ordinary access logs.
+Without a key, nothing tells your copy apart. With one, that code does, to count the two computers: the hardware id itself never leaves your Mac, and the code cannot be turned back into it. Nothing else is collected: no name, email, computer name or serial number, no file names, nothing about your font. Like any web request, these reach the server with your IP address, which the host keeps in its ordinary access logs.
 
 ### Requirements
 
