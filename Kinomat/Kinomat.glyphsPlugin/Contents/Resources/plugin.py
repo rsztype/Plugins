@@ -1883,6 +1883,17 @@ def htmlWriter():
     return besideThis("kinomat_html")
 
 
+_EDIT_VIEW = []
+
+
+def editView():
+    """kinomat_editview, the text of the Edit tab: loaded once, since it is
+    asked every second."""
+    if not _EDIT_VIEW:
+        _EDIT_VIEW.append(besideThis("kinomat_editview"))
+    return _EDIT_VIEW[0]
+
+
 def writeMP4(path, images, fps, w, h, wantHEVC=False):
     import AVFoundation
     import CoreMedia
@@ -2311,6 +2322,16 @@ def pinToMaster(instance, master):
 # only the glyphs the film needs
 # ----------------------------------------------------------------------------
 
+def ownTextOf(data):
+    """The last panel's settings with the text typed in it, in place of the
+    one it was showing from the Edit view (1.36)."""
+    edit = data.get("edit")
+    typed = edit.get("typed") if isinstance(edit, dict) else None
+    if not isinstance(typed, dict) or not isinstance(typed.get("text"), str):
+        return data
+    return dict(data, **typed)
+
+
 def rememberedLetters():
     """The letters of the text the last panel was left with, as restoreLast
     will put it back: none when there is none, or it cannot be read."""
@@ -2318,7 +2339,7 @@ def rememberedLetters():
         import json, re
         text = Glyphs.defaults.get(LAST_DEFAULT) or ""
         data = json.loads(text) if text else None
-        typed = data.get("text") if isinstance(data, dict) else None
+        typed = ownTextOf(data).get("text") if isinstance(data, dict) else None
         if not isinstance(typed, str):
             return frozenset()
         typed = typed.replace("\\n", "\n")
@@ -3291,6 +3312,7 @@ FIELD_W = COL_W - GUTTER - FIELD_X
 ZONE_PAD = 18                        # left and right of the lanes and the bar
 FIELD_H = 24
 POPUP_H = 22
+DISABLED_ALPHA = 0.4                 # a tick box that cannot be clicked now
 LANE_H = 30
 EXPORT_H = 44
 PROGRESS_W = 340
@@ -3533,9 +3555,9 @@ _SWATCH_VIEWS = []
 
 
 try:
-    RSZCinemaCheckV1 = objc.lookUpClass("RSZCinemaCheckV1")
+    RSZCinemaCheckV2 = objc.lookUpClass("RSZCinemaCheckV2")
 except Exception:
-    class RSZCinemaCheckV1(NSView):
+    class RSZCinemaCheckV2(NSView):
         """
         A checkbox in the accent colour.
 
@@ -3545,12 +3567,13 @@ except Exception:
         """
 
         def initWithFrame_(self, frame):
-            self = objc.super(RSZCinemaCheckV1, self).initWithFrame_(frame)
+            self = objc.super(RSZCinemaCheckV2, self).initWithFrame_(frame)
             if self is None:
                 return None
             self.on = True
             self.label = ""
             self.callback = None
+            self.enabled = True
             return self
 
         def drawRect_(self, rect):
@@ -3580,12 +3603,14 @@ except Exception:
                     (19, mid - 7.5))
 
         def mouseDown_(self, event):
+            if not self.enabled:
+                return
             self.on = not self.on
             self.setNeedsDisplay_(True)
             if self.callback:
                 self.callback(self)
 
-Check = RSZCinemaCheckV1
+Check = RSZCinemaCheckV2
 
 
 try:
@@ -3844,6 +3869,12 @@ class KINOMAT(object):
     letterHexes = None          # a letter's own colour, by its place in the text
     letterSets = None           # a letter's own stylistic set ("ss01"), the same way
     lastLetterText = None       # the text those places were counted on
+    fromEdit = False            # the tick: the Edit view's text is animated
+    editText = False            # the text in the box came from there
+    editSeen = None             # what the tab said when its text was taken
+    editSets = None             # the stylistic sets the tab's glyphs brought
+    editNote = ""               # what of the tab is not in the film
+    ownText = None              # what was typed in the box before it came
     letterHits = None           # where the letters of the frame on show stand
     letterPick = None           # the letter the swatch box is open for
     letterPopover = None
@@ -4399,11 +4430,26 @@ class KINOMAT(object):
         frame.setBorderWidth_(1.0)
         frame.setBorderColor_(LINE_FIELD.CGColor())
         frame.setMasksToBounds_(True)
+        # 1.36, 31-12-2026: "il testo che animi è quello sullo stage di
+        # glyphs". Not called stage here: that is the colour behind the text.
+        # Off whenever the panel opens ("voglio che sia spenta")
+        self.editCheck = self.check("editBox", GUTTER, y + 66,
+                                    FIELD_X + 74 - GUTTER - 8,
+                                    "From Edit view", self.fromEdit,
+                                    self.editToggled, height=20)
+        try:
+            self.w.editBox.getNSView().setToolTip_(
+                "Animates the text of the Edit tab in front in Glyphs, and "
+                "follows it as you type there. Take the tick off and your own "
+                "text comes back.")
+        except Exception:
+            pass
         # 1.26, 24-12-2026: "una opzione rtl text sotto il campo text"
         # on the right ("lo allinerei a destra"), in one column with Fit width
         self.rtlCheck = self.check("rtlBox", FIELD_X + 74, y + 66, 100,
                                    "RTL text", False, self.rtlToggled,
                                    height=20)
+        self.paintEdit()
         try:
             self.w.rtlBox.getNSView().setToolTip_(
                 "Right to left: the line is read from the right, for Arabic, "
@@ -6165,6 +6211,11 @@ class KINOMAT(object):
         self.paintTextDirection()
         self.settingsChanged()
 
+    def setRTL(self, on):
+        self.rtlCheck.on = bool(on)
+        self.rtlCheck.setNeedsDisplay_(True)
+        self.paintTextDirection()
+
     def paintTextDirection(self):
         """The TEXT field reads the way the film does: with RTL text on, from
         the right, so what is typed there looks like what is filmed."""
@@ -6799,6 +6850,112 @@ class KINOMAT(object):
         """The box as it is drawn: \\n typed out is a line break."""
         return (self.w.text.get() or "").replace("\\n", "\n")
 
+    # -- the text of the Edit view (1.36) --------------------------------------
+
+    def leaveEditView(self):
+        self.fromEdit = self.editText = False
+        self.ownText = None
+        self.editCheck.on = False
+        self.editCheck.setNeedsDisplay_(True)
+        self.paintEdit()
+
+    def paintEdit(self):
+        """What the tab decides cannot be set here while it is followed: the
+        box and RTL text go grey ("disattiva le opzioni che non servono").
+        The rest still has a say in the film."""
+        free = not self.fromEdit
+        editor = self.w.text.getNSTextView()
+        window = editor.window()
+        if not free and window is not None and window.firstResponder() == editor:
+            window.makeFirstResponder_(None)
+        editor.setEditable_(free)
+        editor.setSelectable_(free)
+        editor.setTextColor_(INK if free else INK_MUTED)
+        self.rtlCheck.enabled = free
+        self.w.rtlBox.getNSView().setAlphaValue_(1.0 if free else DISABLED_ALPHA)
+
+    def editToggled(self, sender=None):
+        self.fromEdit = bool(self.editCheck.on)
+        self.editSeen, self.editNote = None, ""
+        self.paintEdit()
+        if self.fromEdit:
+            if not self.followEditView(True) and not self.editNote:
+                self.w.status.set("Open a tab in the Edit view: its text comes here")
+            return
+        # taken off: what had been typed before
+        if self.editText:
+            self.applyText(self.ownText)
+            self.setRTL(self.ownText.get("rtl"))
+        self.editText = False
+        self.settingsChanged()
+
+    def editFilm(self, reading):
+        """What is filmed of the tab, or None."""
+        if reading is None:
+            return None
+        try:
+            return editView().filmed(self.font, reading)
+        except Exception as trouble:
+            print("Kinomat \u2014 the Edit view was not read: %s" % trouble)
+            return None
+
+    def followEditView(self, atOnce=False):
+        """
+        The text of the tab in front into the box, when it has changed. True
+        when the box holds it.
+
+        Letters the font in hand lacks need an export, and an export stops
+        Glyphs: with the panel behind, somebody is typing there, so those wait
+        until it comes to the front.
+        """
+        if not self.fromEdit or getattr(self, "exporting", False):
+            return False
+        reading = editView().read(self.font)
+        if reading is not None and reading == self.editSeen:
+            return self.editText
+        film = self.editFilm(reading)
+        if film is None:
+            return False
+        # the cursor moving along the line of a long tab brings the same text
+        same = self.editText and self.editSeen is not None and (
+            film.text, film.sets, film.rtl) == (
+            self.typed(), self.editSets, self.rtlCheck.on)
+        if film.text.strip() and not same:
+            if not (atOnce or self.onScreen()) and self.lacking(film.text):
+                return False
+            self.takeEditText(film)
+        self.editSeen = reading
+        self.editNote = ("No Unicode, left out: %s" % ", ".join(film.lost)
+                         if film.lost else
+                         "Long tab: the line with the cursor is animated"
+                         if film.cut else "")
+        if self.editNote:
+            self.w.status.set(self.editNote)
+        return self.editText
+
+    def takeEditText(self, film):
+        """The tab's text in place of the box's. The colours and the sets given
+        to the letters go along with an edit, as they do for one typed in the
+        box; another text altogether starts without them."""
+        if not self.editText:
+            self.ownText = self.textData()
+            self.editSets = {}
+            if film.text != self.typed():
+                self.letterHexes, self.letterSets = {}, {}
+        was, now = self.lastLetterText or "", film.text
+        brought = shiftedColours(self.editSets, was, now)
+        sets = {index: tag for index, tag in
+                shiftedColours(self.letterSets, was, now).items()
+                if brought.get(index) != tag}
+        sets.update(film.sets)
+        self.letterHexes = shiftedColours(self.letterHexes, was, now)
+        self.letterSets, self.editSets = sets, dict(film.sets)
+        self.lastLetterText = now
+        self.editText = True
+        self.w.text.set(now)
+        self.setRTL(film.rtl)
+        self.settingsChanged()
+
     def cycleLetters(self):
         """With Cycle on and something in the box: the letters its frames are
         made of. Only an empty box runs through the whole font; anything typed
@@ -6841,6 +6998,19 @@ class KINOMAT(object):
             self.absent = self.absent | lacking
         return lacking
 
+    def lacking(self, letters):
+        """Those of the letters that another export has to bring."""
+        if self.kept is None or self.stuck:
+            return []
+        if self.charset is None:
+            try:
+                self.charset = CoreText.CTFontCopyCharacterSet(self.baseFont)
+            except Exception:
+                return []
+        return [letter for letter in letters
+                if not letter.isspace() and letter not in self.absent
+                and not self.charset.longCharacterIsMember_(ord(letter))]
+
     def keepUp(self):
         """
         With a part of the font compiled: whether it still has all the panel
@@ -6853,15 +7023,7 @@ class KINOMAT(object):
         if self.wholeFontWanted():
             self.later(0.05)
             return
-        if self.charset is None:
-            try:
-                self.charset = CoreText.CTFontCopyCharacterSet(self.baseFont)
-            except Exception:
-                return
-        lacking = [letter for letter in self.wantedLetters()
-                   if not letter.isspace() and letter not in self.absent
-                   and not self.charset.longCharacterIsMember_(ord(letter))]
-        if lacking:
+        if self.lacking(self.wantedLetters()):
             self.later(0.6)
         else:
             self.cancelLater()
@@ -7866,6 +8028,17 @@ class KINOMAT(object):
 
     # -- a project: the settings as a file of their own -----------------------
 
+    def textData(self):
+        """The box as a project writes it: the text, the way it reads, and the
+        letters' own colours and stylistic sets, by where they stand in it."""
+        return {
+            "text": self.w.text.get() or "",
+            "rtl": bool(self.rtlCheck.on),
+            "letters": {str(index): colour for index, colour in
+                        sorted((self.letterHexes or {}).items())},
+            "sets": {str(index): tag for index, tag in
+                     sorted((self.letterSets or {}).items())}}
+
     def projectData(self, sync=True):
         """
         Everything the panel is set to, as plain data for a .rsztools file:
@@ -7894,7 +8067,6 @@ class KINOMAT(object):
             "saved": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "plugin": VERSION or "",
             "font": self.font.familyName or "",
-            "text": self.w.text.get() or "",
             "size": self.num(self.w.size, 200.0),
             "fit": bool(self.fitCheck.on),
             "leading": self.num(self.w.lead, 110.0),
@@ -7904,7 +8076,6 @@ class KINOMAT(object):
             "dlig": self.featuresWanted["dlig"],
             "tracking": self.num(self.w.track, 0.0),
             "textRotate": self.num(self.w.textTurn, 0.0),
-            "rtl": bool(self.rtlCheck.on),
             "outlines": bool(self.outlineCheck.on),
             "onion": bool(self.onionCheck.on),
             "onionGhosts": int(round(self.num(self.w.onion, 4))),
@@ -7922,12 +8093,7 @@ class KINOMAT(object):
                        int(round(self.num(self.w.canvasH, 1080)))],
             "paper": hexFromNSColor(self.w.bg.get()).upper(),
             "ink": hexFromNSColor(self.w.fg.get()).upper(),
-            # the letters' own colours, by where they stand in the text
-            "letters": {str(index): colour for index, colour in
-                        sorted(self.letterHexes.items())},
-            # and their own stylistic sets
-            "sets": {str(index): tag for index, tag in
-                     sorted((self.letterSets or {}).items())},
+            **self.textData(),
             "alternate": bool(self.alternateCheck.on),
             "lanes": lanes,
             # where it is: a project is settings, the file stays where it was
@@ -8227,6 +8393,7 @@ class KINOMAT(object):
         self.finishOpen(data, name)
 
     def finishOpen(self, data, name):
+        self.leaveEditView()        # a project is the text it was saved with
         missing = self.applyProject(data)
         self.projectName = os.path.splitext(name)[0]
         note = "Opened · %s" % name
@@ -8235,6 +8402,33 @@ class KINOMAT(object):
         if self.lostBackdrop:
             note += " · %s not found" % self.lostBackdrop
         self.w.status.set(note)
+
+    def applyText(self, data):
+        """The box as textData gave it, colours and sets with it."""
+        self.w.text.set(data["text"])
+        # the letters' own colours belong to this text: they are read with
+        # it, and the text they were counted on is this one
+        self.letterHexes = {}
+        self.letterSets = {}
+        for key, tag in (data.get("sets") or {}).items() \
+                if isinstance(data.get("sets"), dict) else ():
+            try:
+                index = int(key)
+            except (TypeError, ValueError):
+                continue
+            if tag in STYLISTIC_SETS:
+                self.letterSets[index] = tag
+        letters = data.get("letters")
+        if isinstance(letters, dict):
+            for key, colour in letters.items():
+                try:
+                    index = int(key)
+                except (TypeError, ValueError):
+                    continue
+                if isinstance(colour, str) and nsColorFromHex(colour) is not None:
+                    self.letterHexes[index] = hexFromNSColor(
+                        nsColorFromHex(colour)).upper()
+        self.lastLetterText = (data["text"] or " ").replace("\\n", "\n")
 
     def applyProject(self, data):
         """
@@ -8261,30 +8455,7 @@ class KINOMAT(object):
                 getattr(self.w, popup).set(names.index(data[key]))
 
         if isinstance(data.get("text"), str):
-            self.w.text.set(data["text"])
-            # the letters' own colours belong to this text: they are read with
-            # it, and the text they were counted on is this one
-            self.letterHexes = {}
-            self.letterSets = {}
-            for key, tag in (data.get("sets") or {}).items() \
-                    if isinstance(data.get("sets"), dict) else ():
-                try:
-                    index = int(key)
-                except (TypeError, ValueError):
-                    continue
-                if tag in STYLISTIC_SETS:
-                    self.letterSets[index] = tag
-            letters = data.get("letters")
-            if isinstance(letters, dict):
-                for key, colour in letters.items():
-                    try:
-                        index = int(key)
-                    except (TypeError, ValueError):
-                        continue
-                    if isinstance(colour, str) and nsColorFromHex(colour) is not None:
-                        self.letterHexes[index] = hexFromNSColor(
-                            nsColorFromHex(colour)).upper()
-            self.lastLetterText = (data["text"] or " ").replace("\\n", "\n")
+            self.applyText(data)
         number("size", "size")
         tick("fit", self.fitCheck)
         number("leading", "lead")
@@ -8426,6 +8597,10 @@ class KINOMAT(object):
         try:
             import json
             data = self.projectData(sync)
+            if self.editText:
+                # the tick is off the next time, and the text your own. Not in
+                # a project: that is the text it films
+                data["edit"] = {"typed": self.ownText}
             # the moment it was written is not a setting: two writes of the
             # same panel are the same text without it
             same = dict(data)
@@ -8454,6 +8629,7 @@ class KINOMAT(object):
     def keepNow(self):
         if self.closed or getattr(self, "rebuilding", False) or self.exporting:
             return
+        self.followEditView()
         self.rememberLast(sync=False)
 
     def stopKeeping(self):
@@ -8476,7 +8652,7 @@ class KINOMAT(object):
         if not self.isPro():
             data.pop("backdrop", None)
         try:
-            self.applyProject(data)
+            self.applyProject(ownTextOf(data))
         except Exception as trouble:
             print("Kinomat — last settings not restored: %s" % trouble)
 

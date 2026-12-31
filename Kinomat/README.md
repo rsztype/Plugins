@@ -1,6 +1,6 @@
 # 🎥 Kinomat
 
-**Version 1.35** — for Glyphs 3 and 4, macOS 10.15 or later.
+**Version 1.36** — for Glyphs 3 and 4, macOS 10.15 or later.
 
 By Giuseppe Salerno co-founder of [Resistenza Type](https://rsztype.com).
 
@@ -52,8 +52,9 @@ A document with axes films its **variable font export** from *Font Info ▸ Expo
 
 | | |
 |---|---|
-| the box | what is filmed, one line per line. It opens on the font's own name. **Words between asterisks take turns**: `*Rome*Paris*Tokyo` shows one word at a time, each playing the whole animation for one Duration, so three words make a cycle three times as long. Text before the first asterisk stays put, and so does text after a closing asterisk and a space: `Superpop is *fun*bold*sweet*`. With Cycle on, the box is a list of glyphs and the asterisks are just asterisks |
-| `RTL text` | under the box: the line is read from the right, for Arabic, Hebrew and the like. Punctuation and numbers land where that reader expects them, Letters and Words are laid out from the right, and the box itself reads from the right. Saved in the project |
+| the box | what is filmed, one line per line. It opens on the text you typed the last time, and the first time on the font's own name. **Words between asterisks take turns**: `*Rome*Paris*Tokyo` shows one word at a time, each playing the whole animation for one Duration, so three words make a cycle three times as long. Text before the first asterisk stays put, and so does text after a closing asterisk and a space: `Superpop is *fun*bold*sweet*`. With Cycle on, the box is a list of glyphs and the asterisks are just asterisks |
+| `From Edit view` | under the box, off when the panel opens: with the tick on, the text is the one of the Edit tab in front in Glyphs, and follows it as you type there. The box and `RTL text` go grey meanwhile, since the tab decides both; everything else works as ever. Take the tick off and what you had typed comes back with its colours. Glyphs with no Unicode come in as their letters: `a.ss01` as an *a* with *ss01* on, `f_i` as *f* and *i*; one that nothing spells is left out, and the panel names it. Of a tab of more than 200 letters, the line with the cursor. If the new text needs letters that are not exported yet, it comes when you go back to the panel, so Glyphs never stops while you type. A project opens with its own text |
+| `RTL text` | under the box: the line is read from the right, for Arabic, Hebrew and the like. Punctuation and numbers land where that reader expects them, Letters and Words are laid out from the right, and the box itself reads from the right. With *From Edit view* it goes on by itself, for Arabic or Hebrew in a right-to-left tab. Saved in the project |
 | `Size` | in points, on the canvas — with **Fit width** it is set for you, as wide as the canvas allows, and the field is hidden |
 | `Leading` · `Track` | the distance between lines, as a percentage · letter-spacing, per thousand of the em, on top of the font's own kerning |
 | `Rotate` · align | turns the text, in degrees, around the middle of the canvas · left, centre, right |
