@@ -3651,6 +3651,8 @@ FieldBox = RSZCinemaFieldBoxV1
 
 HANDLE = 11.0          # the width across the corners, not the side
 INSET = HANDLE / 2.0
+MAGNET = 6.0           # how near an instance a dragged handle sticks to it
+FREE_HAND = 1 << 20    # Command held: it does not
 
 
 def diamondPath(x, y, size):
@@ -3665,18 +3667,19 @@ def diamondPath(x, y, size):
 
 
 try:
-    RSZCinemaRangeSliderV5 = objc.lookUpClass("RSZCinemaRangeSliderV5")
+    RSZCinemaRangeSliderV6 = objc.lookUpClass("RSZCinemaRangeSliderV6")
 except Exception:
-    class RSZCinemaRangeSliderV5(NSView):
+    class RSZCinemaRangeSliderV6(NSView):
 
         def initWithFrame_(self, frame):
-            self = objc.super(RSZCinemaRangeSliderV5, self).initWithFrame_(frame)
+            self = objc.super(RSZCinemaRangeSliderV6, self).initWithFrame_(frame)
             if self is None:
                 return None
             self.mn, self.mx = 0.0, 1.0
             self.lo, self.hi = 0.0, 1.0
             self.animating = True
             self.playhead = None
+            self.stops = ()         # where the font's instances stand (1.37)
             self.callback = None
             self.dragging = None
             return self
@@ -3698,6 +3701,15 @@ except Exception:
             t = min(1.0, max(0.0, t))
             return self.mn + t * (self.mx - self.mn)
 
+        @objc.python_method
+        def stuck(self, x):
+            """The value under the hand, or that of the instance next to it."""
+            near = min(self.stops, key=lambda stop: abs(self.xFor(stop) - x),
+                       default=None)
+            if near is not None and abs(self.xFor(near) - x) <= MAGNET:
+                return near
+            return self.valueFor(x)
+
         def drawRect_(self, rect):
             mid = self.frame().size.height / 2.0
             xLo, xHi = self.xFor(self.lo), self.xFor(self.hi)
@@ -3708,6 +3720,11 @@ except Exception:
             (ACCENT_RANGE if self.animating else TRACK_OFF).set()
             NSBezierPath.fillRect_(
                 ((min(xLo, xHi), mid - 0.5), (abs(xHi - xLo), 1)))
+
+            INK_FAINT.set()
+            for stop in self.stops:
+                NSBezierPath.fillRect_(
+                    ((self.xFor(stop) - 0.5, mid - 4), (1, 8)))
 
             if self.animating and self.playhead is not None:
                 x = self.xFor(self.playhead)
@@ -3749,7 +3766,8 @@ except Exception:
             if not self.dragging:
                 return
             x = self.convertPoint_fromView_(event.locationInWindow(), None).x
-            value = self.valueFor(x)
+            free = event.modifierFlags() & FREE_HAND
+            value = self.valueFor(x) if free else self.stuck(x)
             if self.dragging == "lo":
                 self.lo = value
             else:
@@ -3762,7 +3780,7 @@ except Exception:
             self.dragging = None
             self.setNeedsDisplay_(True)
 
-RangeSlider = RSZCinemaRangeSliderV5
+RangeSlider = RSZCinemaRangeSliderV6
 
 
 try:
@@ -3869,6 +3887,8 @@ class KINOMAT(object):
     letterHexes = None          # a letter's own colour, by its place in the text
     letterSets = None           # a letter's own stylistic set ("ss01"), the same way
     lastLetterText = None       # the text those places were counted on
+    stopsOf = None              # the export whose instances were read
+    fontStops = {}              # and where they stand, axis by axis
     fromEdit = False            # the tick: the Edit view's text is animated
     editText = False            # the text in the box came from there
     editSeen = None             # what the tab said when its text was taken
@@ -4300,6 +4320,7 @@ class KINOMAT(object):
         value riding along it. The export bar is last, the whole width. The key
         stands up in the title bar, beside the name of the font.
         """
+        self.shuffleShown = None    # new fields, to be shown or put away again
         self.sliders = []
         self.axisChecks = []
         self.hideChecks = []
@@ -4435,7 +4456,7 @@ class KINOMAT(object):
         # Off whenever the panel opens ("voglio che sia spenta")
         self.editCheck = self.check("editBox", GUTTER, y + 66,
                                     FIELD_X + 74 - GUTTER - 8,
-                                    "From Edit view", self.fromEdit,
+                                    "From Edit View", self.fromEdit,
                                     self.editToggled, height=20)
         try:
             self.w.editBox.getNSView().setToolTip_(
@@ -5485,14 +5506,11 @@ class KINOMAT(object):
         self.paintShuffle()
         # Instances: the moving axes stop on the font's instances on the way
         self.cfg["stops"] = {}
-        if self.instancesCheck.on and not self.static and not self.cfg["shuffle"]:
-            if getattr(self, "stopsOf", None) is not self.baseFont:
-                self.stopsOf = self.baseFont
-                self.fontStops = instanceStops(self.baseFont)
+        if self.instancesCheck.on and not self.cfg["shuffle"]:
+            stops = self.instances()
             for i in self.cfg["moving"]:
-                ident = self.axes[i]["id"]
-                if isinstance(ident, int) and self.fontStops.get(ident):
-                    self.cfg["stops"][i] = self.fontStops[ident]
+                if stops.get(self.axes[i]["id"]):
+                    self.cfg["stops"][i] = stops[self.axes[i]["id"]]
         # Cycle's frames first: how many there are sets how long the cycle runs
         self.cfg["frames"] = self.cycleFrames() if self.cycleCheck.on else None
         self.timeStops()
@@ -6578,10 +6596,22 @@ class KINOMAT(object):
         except Exception:
             pass
 
+    def instances(self):
+        """{axis id: [values]}, the font's instances: read once for every
+        export. A font with one master has none to show."""
+        if self.static:
+            return {}
+        if self.stopsOf is not self.baseFont:
+            self.stopsOf = self.baseFont
+            self.fontStops = instanceStops(self.baseFont)
+        return self.fontStops
+
     def syncSliders(self):
+        stops = self.instances()
         for i, (a, b) in enumerate(self.cfg["raw"]):
             slider = self.sliders[i]
             slider.lo, slider.hi = a, b
+            slider.stops = tuple(stops.get(self.axes[i]["id"], ()))
             slider.animating = self.animate[i]
             slider.setNeedsDisplay_(True)
             getattr(self.w, "axTo%d" % i).enable(self.animate[i])
@@ -6880,7 +6910,7 @@ class KINOMAT(object):
         self.paintEdit()
         if self.fromEdit:
             if not self.followEditView(True) and not self.editNote:
-                self.w.status.set("Open a tab in the Edit view: its text comes here")
+                self.w.status.set("Open a tab in the Edit View: its text comes here")
             return
         # taken off: what had been typed before
         if self.editText:
